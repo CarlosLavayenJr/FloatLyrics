@@ -925,6 +925,28 @@ export function getPhraseHeadphones(
   return { worn: lerp(previous, current, progress), reach };
 }
 
+/**
+ * Wind along the screen's x axis (-1..1) pushes him downwind: he leans and his arms and head
+ * get blown over. Works whichever way he is facing by splitting the wind into his own frame.
+ */
+export function applyWind(pose: Pose, wind: number): Pose {
+  if (wind === 0) return pose;
+  const sideways = wind * Math.cos(pose.yaw);
+  const forwards = wind * Math.sin(pose.yaw);
+  const flutter = Math.sin(pose.hipDrop * 0.7 + wind * 9) * 0.06 * Math.abs(wind);
+  return {
+    ...pose,
+    lean: pose.lean + sideways * 0.16,
+    pitch: pose.pitch + forwards * 0.12,
+    hipX: pose.hipX + sideways * 2.5,
+    headTilt: pose.headTilt + sideways * 0.12,
+    leftArm: pose.leftArm - sideways * 0.35 + flutter,
+    rightArm: pose.rightArm + sideways * 0.35 - flutter,
+    leftSwing: pose.leftSwing + forwards * 0.4,
+    rightSwing: pose.rightSwing + forwards * 0.4
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Drawing
 
@@ -1061,7 +1083,13 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
     `a${shadowRadius.toFixed(1)} ${shadowHeight.toFixed(1)} 0 1 0 ${(shadowRadius * 2).toFixed(1)} 0 ` +
     `a${shadowRadius.toFixed(1)} ${shadowHeight.toFixed(1)} 0 1 0 ${(-shadowRadius * 2).toFixed(1)} 0`;
 
-  return { thin: thin.join(" "), thick: thick.join(" "), shadow, shadowOpacity: 1 - lift * 0.6 };
+  return {
+    thin: thin.join(" "),
+    thick: thick.join(" "),
+    shadow,
+    shadowOpacity: 1 - lift * 0.6,
+    head: headCenter
+  };
 }
 
 function getBoardPaths(pose: Pose, format: (point: Vec) => string, line: (points: Vec[]) => string) {

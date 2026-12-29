@@ -1,7 +1,9 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { createAmbience, type AmbienceView } from "./ambience";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
 import type { SpotifyPlayback } from "./lib/spotify";
 import {
+  applyWind,
   blendPoses,
   getDancePose,
   getPhraseHeadphones,
@@ -68,6 +70,9 @@ export default function Dancer({
   const monoArm = useRef<HTMLDivElement | null>(null);
   const monoHeadphones = useRef<SVGSVGElement | null>(null);
   const stickSvg = useRef<SVGSVGElement | null>(null);
+  const ambienceSvg = useRef<SVGSVGElement | null>(null);
+  const ambienceStrokes = useRef<SVGPathElement | null>(null);
+  const ambienceFills = useRef<SVGPathElement | null>(null);
   const boilNoise = useRef<SVGFETurbulenceElement | null>(null);
   const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs });
   live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs };
@@ -78,6 +83,9 @@ export default function Dancer({
     const measuredStage = stageElement;
     // Captured up front: StrictMode detaches refs before effect cleanup runs.
     const stickSvgElement = stickSvg.current;
+    const ambienceLayer = ambienceSvg.current;
+    const ambienceStrokePath = ambienceStrokes.current;
+    const ambienceFillPath = ambienceFills.current;
 
     const reducedMotion = prefersReducedMotion();
     let width = 0;
@@ -97,6 +105,11 @@ export default function Dancer({
     let frameCount = 0;
     let headphones = 0;
     let reachForCups = 0;
+    const ambience = createAmbience();
+    let wind = 0;
+    let head: AmbienceView["head"] = null;
+    let notesFromHeadphones = false;
+    let layerOpacity = 0.5;
 
     function measure() {
       width = measuredStage.clientWidth;
@@ -107,6 +120,7 @@ export default function Dancer({
         ? Math.min(height - 4, controls.getBoundingClientRect().top - stageTop + 2)
         : height - 8;
       if (kind === "stick") buildStickFigure();
+      ambienceLayer?.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
     }
 
     function buildStickFigure() {
@@ -178,7 +192,7 @@ export default function Dancer({
       const up = 1 - down;
       const impact = down ** 4;
       const lift = up * figureHeight * 0.06 * energy;
-      const tilt = sway * 6 * energy;
+      const tilt = sway * 6 * energy + wind * 9;
       const squashX = 1 + impact * 0.05 * energy;
       const squashY = 1 - impact * 0.06 * energy;
 
@@ -191,6 +205,14 @@ export default function Dancer({
       rig.style.width = `${figureWidth}px`;
       rig.style.height = `${figureHeight}px`;
       rig.style.opacity = String(placement.opacity);
+      layerOpacity = placement.opacity;
+      const facingSign = facing < 0 ? -1 : 1;
+      head = {
+        x: placement.x - facingSign * figureWidth * 0.05,
+        y: floorY - figureHeight - lift + figureHeight * 0.1,
+        scale: figureHeight / 150
+      };
+      notesFromHeadphones = headphones > 0.8 && energy > 0.6;
       rig.style.transform =
         `translate(${placement.x - figureWidth / 2}px, ${floorY - figureHeight - lift}px) ` +
         `rotate(${tilt}deg) scale(${facing * squashX}, ${squashY})`;
@@ -240,17 +262,21 @@ export default function Dancer({
       const worn = headphones * phraseHeadphones.worn;
       const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
 
-      const pose = blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel), energy);
+      const pose = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel), energy), wind);
       const drawing = getStickDrawing(pose, worn, reach);
       figure.shadow.setAttribute("d", drawing.shadow);
       figure.shadow.style.opacity = String(drawing.shadowOpacity);
       figure.thin.setAttribute("d", drawing.thin);
       figure.thick.setAttribute("d", drawing.thick);
+      const originX = x + pose.shiftX * scale;
       figure.group.setAttribute(
         "transform",
-        `translate(${(x + pose.shiftX * scale).toFixed(1)} ${floorY.toFixed(1)}) scale(${scale.toFixed(3)})`
+        `translate(${originX.toFixed(1)} ${floorY.toFixed(1)}) scale(${scale.toFixed(3)})`
       );
-      figure.group.style.opacity = String(isSide ? 0.55 : 0.18);
+      layerOpacity = isSide ? 0.55 : 0.18;
+      figure.group.style.opacity = String(layerOpacity);
+      head = { x: originX + drawing.head.x * scale, y: floorY + drawing.head.y * scale, scale };
+      notesFromHeadphones = worn > 0.8 && !isIdle;
     }
 
     function frame(now: number) {
@@ -288,6 +314,15 @@ export default function Dancer({
         lastBoilAt = now;
         boilSeed = (boilSeed + 1) % 5;
         boilNoise.current.setAttribute("seed", String(boilSeed + 1));
+      }
+
+      // Ambient events use last frame's head position; their wind pushes this frame's pose.
+      if (!reducedMotion && ambienceStrokePath && ambienceFillPath && ambienceLayer) {
+        const scene = ambience.update(now, { width, height, floorY, head, notesFromHeadphones });
+        wind = scene.wind;
+        ambienceStrokePath.setAttribute("d", scene.strokes);
+        ambienceFillPath.setAttribute("d", scene.fills);
+        ambienceLayer.style.opacity = String(layerOpacity);
       }
 
       const down = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
@@ -337,6 +372,10 @@ export default function Dancer({
       ) : (
         <svg className="stick-stage" ref={stickSvg} />
       )}
+      <svg className="ambience-stage" ref={ambienceSvg} focusable="false">
+        <path ref={ambienceStrokes} />
+        <path className="ambience-fills" ref={ambienceFills} />
+      </svg>
     </div>
   );
 }
