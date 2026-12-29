@@ -454,13 +454,21 @@ ipcMain.handle("spotify:get-system-playback", async (): Promise<SystemSpotifyPla
       "-e",
       "set trackAlbum to album of currentTrack",
       "-e",
+      'set trackArt to ""',
+      "-e",
+      "try",
+      "-e",
+      "set trackArt to artwork url of currentTrack",
+      "-e",
+      "end try",
+      "-e",
       "set trackDuration to duration of currentTrack",
       "-e",
       "set trackPosition to player position",
       "-e",
       "set playbackState to player state as text",
       "-e",
-      `return trackName & "${spotifyFieldDelimiter}" & trackArtist & "${spotifyFieldDelimiter}" & trackAlbum & "${spotifyFieldDelimiter}" & (trackDuration as text) & "${spotifyFieldDelimiter}" & (trackPosition as text) & "${spotifyFieldDelimiter}" & playbackState`,
+      `return trackName & "${spotifyFieldDelimiter}" & trackArtist & "${spotifyFieldDelimiter}" & trackAlbum & "${spotifyFieldDelimiter}" & (trackDuration as text) & "${spotifyFieldDelimiter}" & (trackPosition as text) & "${spotifyFieldDelimiter}" & playbackState & "${spotifyFieldDelimiter}" & trackArt`,
       "-e",
       "end tell"
     ]);
@@ -470,7 +478,7 @@ ipcMain.handle("spotify:get-system-playback", async (): Promise<SystemSpotifyPla
       return null;
     }
 
-    const [title, artist, album, duration, position, playbackState] =
+    const [title, artist, album, duration, position, playbackState, artwork] =
       output.split(spotifyFieldDelimiter);
     const durationMs = Number(duration);
     const positionSeconds = Number(position);
@@ -490,7 +498,8 @@ ipcMain.handle("spotify:get-system-playback", async (): Promise<SystemSpotifyPla
       album: album || "Unknown album",
       duration_ms: Math.max(0, Math.round(durationMs)),
       progress_ms: Math.max(0, Math.round(positionSeconds * 1000)),
-      is_playing: playbackState === "playing"
+      is_playing: playbackState === "playing",
+      ...(artwork?.startsWith("https://") ? { artwork_url: artwork } : {})
     };
   } catch {
     return null;

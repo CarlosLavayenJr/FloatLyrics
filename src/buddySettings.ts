@@ -14,6 +14,8 @@ export type BuddySettings = {
   outfits: boolean;
   /** Night sky at night, sunrise in the morning. */
   timeOfDay: boolean;
+  /** Props, scenery, and the accent pick up a colour from the album art. */
+  albumColors: boolean;
   /** A stage, a skatepark, a beach, or a city behind him, and a crowd for the big moments. */
   scenery: boolean;
   /** 0 is chill (smaller moves, rarer events), 100 is chaotic. */
@@ -36,6 +38,7 @@ export const defaultBuddySettings: BuddySettings = {
   gestures: true,
   outfits: true,
   timeOfDay: true,
+  albumColors: true,
   scenery: true,
   chaos: 50,
   listen: false,

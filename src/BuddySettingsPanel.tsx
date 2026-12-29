@@ -21,7 +21,8 @@ const toggles: Array<{ key: keyof BuddySettings; label: string; hint: string }> 
   { key: "passersBy", label: "Passers-by", hint: "People and animals walking past" },
   { key: "outfits", label: "Outfits", hint: "Hats to suit the song" },
   { key: "scenery", label: "Scenery and crowd", hint: "Stage, skatepark, beach, or city, and a crowd for big moments" },
-  { key: "timeOfDay", label: "Time of day", hint: "Night sky at night, sunrise in the morning" }
+  { key: "timeOfDay", label: "Time of day", hint: "Night sky at night, sunrise in the morning" },
+  { key: "albumColors", label: "Album colours", hint: "Props, scenery, and buttons pick up a colour from the album art" }
 ];
 
 function rangeStyle(value: number) {

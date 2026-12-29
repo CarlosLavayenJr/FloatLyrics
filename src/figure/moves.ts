@@ -16,7 +16,8 @@ import {
   restPose,
   steppedArms,
   drumKit,
-  standingHipHeight
+  standingHipHeight,
+  phraseBeats
 } from "./core";
 import type { Pose, Move, DrumName } from "./core";
 import {
@@ -2028,16 +2029,71 @@ export function getMovePool(profile: DanceProfile, slow: boolean) {
   return pool;
 }
 
+// How far apart two poses are, for picking a next move that flows from the last one.
+function poseDistance(a: Pose, b: Pose) {
+  const angle = (x: number, y: number) => {
+    const turn = Math.abs(x - y) % (2 * Math.PI);
+    return Math.min(turn, 2 * Math.PI - turn);
+  };
+  return (
+    angle(a.leftArm, b.leftArm) + angle(a.rightArm, b.rightArm) +
+    0.5 * (Math.abs(a.leftElbow - b.leftElbow) + Math.abs(a.rightElbow - b.rightElbow)) +
+    0.5 * (Math.abs(a.leftSwing - b.leftSwing) + Math.abs(a.rightSwing - b.rightSwing)) +
+    Math.abs(a.hipDrop - b.hipDrop) / 12 + Math.abs(a.airY - b.airY) / 15 + angle(a.yaw, b.yaw) +
+    // Carrying straight on with the same prop reads as one long move.
+    (a.guitarShow > 0.5 !== b.guitarShow > 0.5 ? 1 : 0) + (a.boardShow > 0.5 !== b.boardShow > 0.5 ? 1 : 0)
+  );
+}
+
+function phraseContext(seed: string, phrase: number, phraseBeat: number) {
+  const beat = phrase * phraseBeats + phraseBeat;
+  return { seed, room: 1 as const, phrase, beat, phraseBeat, down: 0.5 + 0.5 * Math.cos(2 * Math.PI * beat), sway: Math.cos(Math.PI * beat) };
+}
+
+// Each song's sequence of moves, worked out once and remembered.
+const chains = new Map<string, Move[]>();
+const maximumChains = 24;
+const maximumChainLength = 600;
+
 export function pickMove(seed: string, phrase: number, bpm: number, profile: DanceProfile = defaultProfile) {
   // An easter egg's signature dance takes three phrases out of four.
-  if (profile.signature && ((phrase % 4) + 4) % 4 !== 3) {
-    const signature = moves.find((move) => move.name === profile.signature);
-    if (signature) return signature;
-  }
+  const signature = profile.signature ? moves.find((move) => move.name === profile.signature) : undefined;
+  if (signature && ((phrase % 4) + 4) % 4 !== 3) return signature;
+
   const pool = getMovePool(profile, bpm < 95);
-  const choose = (atPhrase: number) => pool[hashString(`${seed}:${atPhrase}`) % pool.length];
-  const move = choose(phrase);
-  if (move !== choose(phrase - 1)) return move;
-  const next = pool.find((candidate) => candidate !== move);
-  return next ?? move;
+  const raw = (atPhrase: number, option = 0) => pool[hashString(`${seed}:${atPhrase}:${option}`) % pool.length];
+  if (phrase < 0 || phrase >= maximumChainLength) return raw(phrase);
+
+  const key = `${seed}|${profile.key}|${bpm < 95}`;
+  let chain = chains.get(key);
+  if (!chain) {
+    if (chains.size >= maximumChains) chains.delete(chains.keys().next().value as string);
+    chain = [];
+    chains.set(key, chain);
+  }
+  // Extend the chain up to this phrase: of a handful of candidates (weighted by style), take
+  // the one that flows best from how the previous move ends, with a little chance thrown in.
+  while (chain.length <= phrase) {
+    const index = chain.length;
+    const previous = signature && ((index - 1) % 4 + 4) % 4 !== 3 ? signature : chain[index - 1];
+    const candidates = [...new Set(Array.from({ length: 6 }, (_, option) => raw(index, option)))].filter((move) => move !== previous);
+    if (!previous || candidates.length === 0) {
+      chain.push(candidates[0] ?? raw(index));
+      continue;
+    }
+    const ending = previous.pose(phraseContext(seed, index - 1, 7.6));
+    let best = candidates[0];
+    let bestScore = -Infinity;
+    candidates.forEach((candidate, option) => {
+      const opening = candidate.pose(phraseContext(seed, index, 0.4));
+      const luck = (hashString(`${seed}:${index}:luck:${option}`) % 1000) / 1000;
+      const score = Math.exp(-poseDistance(ending, opening) / 2) * (0.55 + 0.45 * luck);
+      if (score > bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    });
+    chain.push(best);
+  }
+  return chain[phrase];
 }

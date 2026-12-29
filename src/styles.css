@@ -147,7 +147,6 @@ input[type="range"]:disabled {
   top: 0;
   left: 0;
   transform-origin: 50% 100%;
-  filter: url(#dancer-boil);
   will-change: transform;
 }
 
@@ -197,7 +196,6 @@ input[type="range"]:disabled {
   stroke-width: 4.4;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: url(#dancer-boil);
 }
 
 .stick-stage .stick-thick {
@@ -211,20 +209,21 @@ input[type="range"]:disabled {
   height: 100%;
   overflow: visible;
   fill: none;
-  stroke: var(--theme-text);
+  stroke: color-mix(in srgb, var(--album-color, var(--theme-text)) 65%, var(--theme-text));
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: url(#dancer-boil);
 }
 
 .ambience-stage .ambience-fills {
-  fill: var(--theme-text);
+  fill: color-mix(in srgb, var(--album-color, var(--theme-text)) 65%, var(--theme-text));
   stroke: none;
 }
 
 .stick-stage .stick-props {
+  stroke: var(--album-color, var(--theme-text));
   stroke-width: 3.2;
+  transition: stroke 1.2s ease;
 }
 
 /* Invisible grab handle that follows the stick figure. */

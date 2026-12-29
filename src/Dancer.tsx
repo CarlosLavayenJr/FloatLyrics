@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createAmbience, type AmbienceView } from "./ambience";
 import { chaosFactor, type BuddySettings } from "./buddySettings";
-import { createStats } from "./buddyStats";
+import { createStats, getFavourites } from "./buddyStats";
 import { hatKinds, type DanceProfile } from "./danceStyles";
 import {
   actionSeconds,
@@ -70,6 +70,15 @@ const headphonesChangeMs = 1100;
 const gestureCooldownMs = 3500;
 const svgNamespace = "http://www.w3.org/2000/svg";
 const activityMoves = ["skate", "shadow-boxing", "basketball", "football", "keepy-uppy"];
+
+/** The genre part of a profile's label ("Rock: headbanging..." is Rock); easter eggs have none. */
+function genreOf(profile: DanceProfile) {
+  const genre = profile.label.split(":")[0] ?? "";
+  return genre === "Easter egg" ? "" : genre;
+}
+
+// Styles that count as a banger when you skip to them.
+const bangerStyles = /^(Electronic|Metal|Punk|Rock|Hip-hop|K-pop|Disco|Afrobeats|Ska|Rock and roll)\|/;
 const clickActions: ActionName[] = ["high-five", "kickflip", "jump"];
 
 type FigurePaths = { group: SVGGElement; shadow: SVGPathElement; thin: SVGPathElement; cover: SVGPathElement; thick: SVGPathElement };
@@ -156,13 +165,24 @@ export default function Dancer({
   const callbacks = useRef({ onStats, onListenStatus, onWeatherStatus });
   callbacks.current = { onStats, onListenStatus, onWeatherStatus };
 
-  // Activities off: zero their weights (and give the pool its own cache key).
+  // His favourite move for each of the genres he dances to most, from past sessions.
+  const [favourites] = useState(getFavourites);
+
+  // Activities off: zero their weights (and give the pool its own cache key). His favourite for
+  // the genre comes up more often.
   const effectiveProfile = useMemo<DanceProfile>(() => {
-    if (settings.activities) return profile;
+    const favourite = profile.signature ? undefined : favourites[genreOf(profile)];
+    if (settings.activities && !favourite) return profile;
     const weights = { ...profile.weights };
-    for (const name of activityMoves) weights[name] = 0;
-    return { ...profile, key: `${profile.key}|no-activities`, weights, travel: { ...profile.travel, skate: 0 } };
-  }, [profile, settings.activities]);
+    if (!settings.activities) for (const name of activityMoves) weights[name] = 0;
+    if (favourite && weights[favourite] !== 0) weights[favourite] = Math.max(2, Math.round((weights[favourite] ?? 1) * 1.8));
+    return {
+      ...profile,
+      key: `${profile.key}|${settings.activities ? "" : "no-activities"}|${favourite ?? ""}`,
+      weights,
+      travel: settings.activities ? profile.travel : { ...profile.travel, skate: 0 }
+    };
+  }, [profile, settings.activities, favourites]);
 
   const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile: effectiveProfile, sections, lyric, lyricLine, settings });
   live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile: effectiveProfile, sections, lyric, lyricLine, settings };
@@ -310,6 +330,12 @@ export default function Dancer({
     let lastWaveAt = 0;
     let lastYawnAt = performance.now();
     let drumsHeavySince: number | null = null;
+    // Personality: tired late in a long session, hyped when you skip to a banger.
+    let sessionStartedAt = performance.now();
+    let fatigue = 0;
+    let lastFraction = 0;
+    let hypeCheckAt: number | null = null;
+    let countedGenre = "";
     // Phrases start where song sections (or lyric cues) start; a short crossfade covers the shift.
     let anchor = 0;
     let previousAnchor = 0;
@@ -343,9 +369,14 @@ export default function Dancer({
       svg.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
       if (figure) return;
 
+      // The line boil goes on a group rather than the whole stage, so the filter only works over
+      // the area he (and his props) actually cover instead of the full window every frame.
+      const boil = document.createElementNS(svgNamespace, "g");
+      boil.setAttribute("filter", "url(#dancer-boil)");
+      svg.appendChild(boil);
       const props = document.createElementNS(svgNamespace, "path");
       props.classList.add("stick-props");
-      svg.appendChild(props);
+      boil.appendChild(props);
       const group = document.createElementNS(svgNamespace, "g");
       const shadow = document.createElementNS(svgNamespace, "path");
       const thin = document.createElementNS(svgNamespace, "path");
@@ -363,8 +394,8 @@ export default function Dancer({
         partnerGroup.appendChild(path);
         return path;
       });
-      svg.appendChild(partnerGroup);
-      svg.appendChild(group);
+      boil.appendChild(partnerGroup);
+      boil.appendChild(group);
       figure = {
         props, group, shadow, thin, cover, thick,
         partner: { group: partnerGroup, shadow: partnerParts[0], thin: partnerParts[1], cover: partnerParts[2], thick: partnerParts[3] }
@@ -652,6 +683,8 @@ export default function Dancer({
         : isIdle
         ? getRestingPose(pausedSeconds, now / 1000)
         : scaleMotion(crossfadedDance(seed, beat, bpm, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
+      // Worn out: shoulders round and his head hangs a little.
+      if (fatigue > 0 && !isIdle && !travel) target = { ...target, pitch: target.pitch + 0.08 * fatigue, headTilt: target.headTilt + 0.06 * fatigue, hipDrop: target.hipDrop + 2 * fatigue };
 
       // Acting out the lyrics: mood always, gestures when the arms are free.
       // Called steps ("to the left", "criss cross") take over the whole body for their line.
@@ -763,10 +796,11 @@ export default function Dancer({
       animationFrame = window.requestAnimationFrame(frame);
       const rawDelta = Math.min(100, now - lastFrameAt);
       lastFrameAt = now;
-      // On battery, draw every other frame.
+      // Drawn at 30 frames a second (20 on battery): plenty for a hand-drawn look, and it halves
+      // or quarters the work on 60 and 120 Hz screens.
       pendingDelta += rawDelta;
+      if (pendingDelta < (onBattery.current ? 48 : 31)) return;
       frameCount += 1;
-      if (onBattery.current && frameCount % 2 === 1) return;
       const deltaMs = Math.min(100, pendingDelta);
       pendingDelta = 0;
       if (frameCount % 30 === 0) measure();
@@ -792,7 +826,11 @@ export default function Dancer({
       // Without hearing the music, the song's structure stands in for loudness.
       const sectionLoudness: Record<SectionKind, number> = { intro: 0.82, verse: 0.95, chorus: 1.1, instrumental: 1.15, outro: 0.85 };
       const structureEnergy = sectionNowForEnergy ? sectionLoudness[sectionNowForEnergy] : 1;
-      const danceEnergy = (loudness === null ? structureEnergy : 0.6 + 0.6 * loudness) * (0.75 + 0.25 * chaos) * boosted;
+      // A long session wears him out: after an hour he slows down, over the next ninety minutes
+      // more so. A break of ten minutes or more and he's fresh again.
+      if (!isDancing && now - pausedSince > 10 * 60000) sessionStartedAt = now;
+      fatigue = Math.min(1, Math.max(0, ((now - sessionStartedAt) / 60000 - 60) / 90));
+      const danceEnergy = (loudness === null ? structureEnergy : 0.6 + 0.6 * loudness) * (0.75 + 0.25 * chaos) * boosted * (1 - 0.3 * fatigue * (boosted > 1 ? 0 : 1));
 
       const targetEnergy = (isDancing ? 1 : 0.22) * (reducedMotion ? 0.3 : 1);
       energy += (targetEnergy - energy) * Math.min(1, deltaMs / 400);
@@ -833,10 +871,28 @@ export default function Dancer({
       if (!isDancing && !isPaused) pausedSince = now;
       wasPaused = isPaused;
       if (isDancing && seed !== lastSeed) {
-        if (lastSeed && lastSeed !== "idle" && !action) startAction(currentGrid.bpm < 90 ? "shrug" : "new-song", now);
+        // Skipped well before the end: if the new song turns out to be a banger, he gets hyped.
+        const skipped = Boolean(lastSeed && lastSeed !== "idle" && lastFraction > 0.03 && lastFraction < 0.6);
+        if (lastSeed && lastSeed !== "idle" && !action && !skipped) startAction(currentGrid.bpm < 90 ? "shrug" : "new-song", now);
+        hypeCheckAt = skipped ? now + 2500 : null;
         lastSeed = seed;
-        stats.addGenre(live.current.profile.label.split(":")[0]?.replace(/^Easter egg$/, "") ?? "");
+        countedGenre = "";
       }
+      // The genre arrives a moment after the song does; count it once it's known.
+      const genreNow = genreOf(live.current.profile);
+      if (isDancing && genreNow && genreNow !== countedGenre) {
+        countedGenre = genreNow;
+        stats.addGenre(genreNow);
+      }
+      if (hypeCheckAt !== null && now >= hypeCheckAt) {
+        hypeCheckAt = null;
+        const fast = songGrid.source !== "default" && songGrid.songBpm >= 118;
+        if (isDancing && (fast || bangerStyles.test(live.current.profile.key))) {
+          if (!action) startAction("jump", now);
+          boostUntil = now + 12000;
+        } else if (isDancing && !action) startAction("new-song", now);
+      }
+      if (currentPlayback && progressMs !== null && currentPlayback.duration_ms > 0) lastFraction = progressMs / currentPlayback.duration_ms;
       if (isDancing && currentPlayback && progressMs !== null && currentPlayback.duration_ms - progressMs < 3200 && bowedFor !== seed) {
         bowedFor = seed;
         startAction("bow", now);
@@ -1080,13 +1136,15 @@ export default function Dancer({
     <>
       <div className={`dancer-stage dancer-${kind}`} ref={stage} aria-hidden="true">
         <svg className="dancer-defs" width="0" height="0" focusable="false">
-          <filter id="dancer-boil" x="-10%" y="-10%" width="120%" height="120%">
+          <filter id="dancer-boil" x="-30%" y="-30%" width="160%" height="160%">
             <feTurbulence ref={boilNoise} type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="1" result="noise" />
             <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
           </filter>
         </svg>
         <svg className="ambience-stage ambience-back" ref={ambienceBackSvg} focusable="false">
-          <path ref={ambienceBackStrokes} />
+          <g filter="url(#dancer-boil)">
+            <path ref={ambienceBackStrokes} />
+          </g>
         </svg>
         {kind === "mono" ? (
           <div className="mono-rig" ref={monoRig}>
@@ -1106,8 +1164,10 @@ export default function Dancer({
           <svg className="stick-stage" ref={stickSvg} />
         )}
         <svg className="ambience-stage" ref={ambienceSvg} focusable="false">
-          <path ref={ambienceStrokes} />
-          <path className="ambience-fills" ref={ambienceFills} />
+          <g filter="url(#dancer-boil)">
+            <path ref={ambienceStrokes} />
+            <path className="ambience-fills" ref={ambienceFills} />
+          </g>
         </svg>
       </div>
       {kind === "stick" && (

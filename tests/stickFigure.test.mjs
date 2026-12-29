@@ -236,3 +236,11 @@ test("energy and mood scaling never move props, grips, or footwork", async () =>
     }
   }
 });
+
+test("move chains flow without back-to-back repeats and stay the same per song", async () => {
+  const { describePhrase } = await import("../.test-build/stickFigure.js");
+  const run = () => Array.from({ length: 40 }, (_, phrase) => describePhrase("Flow|Test", phrase * 8 + 2, 120));
+  const first = run();
+  assert.deepEqual(run(), first, "deterministic");
+  for (let index = 1; index < first.length; index += 1) assert.notEqual(first[index], first[index - 1], `repeat at phrase ${index}`);
+});

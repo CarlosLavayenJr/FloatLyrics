@@ -89,3 +89,26 @@ test("lyric cues point at real moves and called steps", () => {
   assert.equal(callFor("Cha cha real smooth"), "cha-cha");
   assert.equal(callFor("Criss cross"), "criss-cross");
 });
+
+test("favourites come from the top genres and only real dances", async () => {
+  const { pickFavourites } = await import("../.test-build/buddyStats.js");
+  const favourites = pickFavourites({
+    genres: { Rock: 40, Pop: 30, Jazz: 20, Reggae: 5 },
+    genreMoves: {
+      Rock: { headbang: 30, "air-guitar": 14, "travel:skate": 90 },
+      Pop: { macarena: 5 },
+      Reggae: { skank: 50 }
+    }
+  });
+  assert.deepEqual(favourites, { Rock: "headbang" });
+});
+
+test("album colour picks the vivid hue and keeps it readable", async () => {
+  const { pickAlbumColor } = await import("../.test-build/lib/albumColor.js");
+  const pixels = [];
+  for (let index = 0; index < 100; index += 1) pixels.push(...(index < 30 ? [220, 30, 40, 255] : [20, 20, 20, 255]));
+  const color = pickAlbumColor(pixels, "#000000");
+  assert.match(color, /^#[0-9A-F]{6}$/);
+  assert.ok(parseInt(color.slice(1, 3), 16) > 180, color);
+  assert.equal(pickAlbumColor(Array.from({ length: 400 }, (_, i) => (i % 4 === 3 ? 255 : 128)), "#000000"), null);
+});

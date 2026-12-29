@@ -51,6 +51,7 @@ import { getDanceProfile } from "./danceStyles";
 import BuddySettingsPanel from "./BuddySettingsPanel";
 import { recordOverlayClip } from "./lib/capture";
 import { buddySettingsStorageKey, getStoredBuddySettings, type BuddySettings } from "./buddySettings";
+import { getAlbumColor } from "./lib/albumColor";
 import { romanizeLyrics } from "./lib/romanize";
 import {
   defaultTheme,
@@ -235,6 +236,7 @@ function App() {
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showBuddySettings, setShowBuddySettings] = useState(false);
   const [buddySettings, setBuddySettings] = useState<BuddySettings>(getStoredBuddySettings);
+  const [albumColor, setAlbumColor] = useState<string | null>(null);
   const [buddyStats, setBuddyStats] = useState<Array<{ label: string; value: string }>>([]);
   const [listenStatus, setListenStatus] = useState("Off");
   const [weatherStatus, setWeatherStatus] = useState("Off");
@@ -319,14 +321,16 @@ function App() {
   const progressLabel = playback
     ? `${formatTime(estimatedProgressMs)} / ${formatTime(playback.duration_ms)}`
     : "0:00 / 0:00";
+  const accent = (buddySettings.albumColors && albumColor) || theme.accent;
   const themeContrastRatio = getContrastRatio(theme.text, theme.background);
   const hasLowThemeContrast = themeContrastRatio < 4.5 || theme.backgroundOpacity < 25;
   const themeStyle = {
     opacity: opacity / 100,
     "--theme-text": theme.text,
     "--theme-background": theme.background,
-    "--theme-accent": theme.accent,
-    "--theme-accent-text": getReadableTextColor(theme.accent),
+    "--theme-accent": accent,
+    "--theme-accent-text": getReadableTextColor(accent),
+    "--album-color": buddySettings.albumColors && albumColor ? albumColor : theme.text,
     "--theme-background-opacity": theme.backgroundOpacity
   } as CSSProperties;
 
@@ -407,6 +411,26 @@ function App() {
       // Settings still apply for this session.
     }
   }, [buddySettings]);
+
+  // The album cover's colour, for props, scenery and the accent.
+  const artworkUrl = playback?.artwork_url;
+  useEffect(() => {
+    if (!buddySettings.albumColors || !artworkUrl) {
+      setAlbumColor(null);
+      return;
+    }
+    let cancelled = false;
+    getAlbumColor(artworkUrl, theme.background)
+      .then((color) => {
+        if (!cancelled) setAlbumColor(color);
+      })
+      .catch(() => {
+        if (!cancelled) setAlbumColor(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [artworkUrl, buddySettings.albumColors, theme.background]);
 
   useEffect(() => {
     if (!showBuddySettings) return;

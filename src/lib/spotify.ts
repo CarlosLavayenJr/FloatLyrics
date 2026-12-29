@@ -12,6 +12,8 @@ export type SpotifyPlayback = {
   progress_ms: number;
   duration_ms: number;
   is_playing: boolean;
+  /** The album cover, when Spotify shares it. */
+  artwork_url?: string;
 };
 
 const clientId = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined;
@@ -46,6 +48,7 @@ type SpotifyPlaybackResponse = {
     duration_ms?: number;
     album?: {
       name?: string;
+      images?: Array<{ url?: string; width?: number }>;
     };
     artists?: Array<{
       name?: string;
@@ -228,7 +231,8 @@ async function fetchCurrentPlayback(hasRetried: boolean): Promise<SpotifyPlaybac
     album: data.item.album?.name ?? "Unknown album",
     progress_ms: data.progress_ms ?? 0,
     duration_ms: data.item.duration_ms ?? 0,
-    is_playing: Boolean(data.is_playing)
+    is_playing: Boolean(data.is_playing),
+    artwork_url: data.item.album?.images?.[0]?.url
   };
 }
 

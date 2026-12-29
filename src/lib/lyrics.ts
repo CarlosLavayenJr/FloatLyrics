@@ -33,10 +33,13 @@ type CachedLyricsIndexItem = {
 
 const lyricsCachePrefix = "floatlyrics.lyrics.v2.";
 const lyricsCacheIndexKey = `${lyricsCachePrefix}index`;
-const maxCachedLyricsEntries = 80;
+const maxCachedLyricsEntries = 300;
+// Synced lyrics rarely change, so a replay within a month uses the saved copy without asking.
+const freshLyricsMs = 30 * 24 * 60 * 60 * 1000;
 
 export async function getLyrics(query: LyricsQuery): Promise<LyricLine[]> {
   const cachedLyrics = readCachedLyrics(query);
+  if (cachedLyrics && cachedLyrics.length > 0 && Date.now() - readCachedAt(query) < freshLyricsMs) return cachedLyrics;
   const params = new URLSearchParams({
     track_name: query.title,
     artist_name: query.artist,
@@ -222,6 +225,15 @@ export function parseLrc(lrc: string): LyricLine[] {
   }
 
   return lines.sort((a, b) => a.timeMs - b.timeMs);
+}
+
+function readCachedAt(query: LyricsQuery) {
+  try {
+    const entry = JSON.parse(safeLocalStorageGet(getLyricsCacheKey(query)) ?? "null") as CachedLyrics | null;
+    return typeof entry?.cachedAt === "number" ? entry.cachedAt : 0;
+  } catch {
+    return 0;
+  }
 }
 
 function readCachedLyrics(query: LyricsQuery) {

@@ -1,4 +1,5 @@
 import { net } from "electron";
+import { createDiskCache } from "./diskCache.js";
 
 export type TrackTempoQuery = {
   title: string;
@@ -17,8 +18,7 @@ type DeezerSearchTrack = {
 const deezerApi = "https://api.deezer.com";
 export type TrackInfo = { bpm: number | null; genres: string[] };
 
-const infoCache = new Map<string, TrackInfo>();
-const maximumCacheEntries = 200;
+const infoCache = createDiskCache<TrackInfo>("track-info-cache.json", 2000);
 const maximumBpmLookups = 4;
 
 function normalize(value: string) {
@@ -31,12 +31,19 @@ function normalize(value: string) {
     .trim();
 }
 
+// Set when a lookup couldn't reach Deezer, so an offline miss isn't remembered as "no BPM".
+let networkFailed = false;
+
 async function getJson<T>(url: string): Promise<T | null> {
   try {
     const response = await net.fetch(url, { headers: { Accept: "application/json" } });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (response.status >= 500 || response.status === 429) networkFailed = true;
+      return null;
+    }
     return (await response.json()) as T;
   } catch {
+    networkFailed = true;
     return null;
   }
 }
@@ -74,8 +81,9 @@ export async function getTrackInfo(query: TrackTempoQuery): Promise<TrackInfo> {
   if (!query.title || !query.artist) return empty;
 
   const cacheKey = `${normalize(query.title)}|${normalize(query.artist)}|${Math.round(query.durationMs / 1000)}`;
-  const cached = infoCache.get(cacheKey);
+  const cached = await infoCache.get(cacheKey);
   if (cached) return cached;
+  networkFailed = false;
 
   const primaryArtist = query.artist.split(",")[0]?.trim() ?? query.artist;
   let matches = rankMatches(
@@ -107,11 +115,7 @@ export async function getTrackInfo(query: TrackTempoQuery): Promise<TrackInfo> {
     if (genres.length > 0) break;
   }
 
-  if (infoCache.size >= maximumCacheEntries) {
-    const oldestKey = infoCache.keys().next().value;
-    if (oldestKey !== undefined) infoCache.delete(oldestKey);
-  }
   const info = { bpm, genres };
-  infoCache.set(cacheKey, info);
+  if (!networkFailed || bpm !== null || genres.length > 0) await infoCache.set(cacheKey, info);
   return info;
 }

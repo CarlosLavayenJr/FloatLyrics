@@ -13,6 +13,7 @@ export type SystemSpotifyPlayback = {
   progress_ms: number;
   duration_ms: number;
   is_playing: boolean;
+  artwork_url?: string;
 };
 
 let sessionBus: MessageBus | null = null;
