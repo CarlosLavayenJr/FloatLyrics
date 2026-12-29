@@ -82,6 +82,23 @@ const mockLyrics = [
 
 const playbackTickMs = 250;
 const fontScaleStorageKey = "floatlyrics.font-scale";
+const viewStorageKey = "floatlyrics.view.v1";
+
+type ViewSettings = {
+  opacity: number;
+  mode: DisplayMode;
+  showControls: boolean;
+  showTitle: boolean;
+  showTimer: boolean;
+};
+
+const defaultView: ViewSettings = {
+  opacity: 86,
+  mode: "compact",
+  showControls: true,
+  showTitle: true,
+  showTimer: true
+};
 const buddyStorageKey = "floatlyrics.buddy";
 const buddyOptions: Array<{ id: BuddyKind; label: string; title: string }> = [
   { id: "off", label: "Off", title: "No dancer" },
@@ -96,6 +113,25 @@ const lyricSyncStepMs = 100;
 const maximumLyricSyncAdjustmentMs = 5000;
 const controlsFitHeightRatio = 0.42;
 const minimumControlsFitHeight = 56;
+
+// The overlay's own options (opacity, layout, what's shown), kept between launches and rebuilds.
+function getStoredView(): ViewSettings {
+  try {
+    const stored = JSON.parse(localStorage.getItem(viewStorageKey) ?? "null") as Partial<ViewSettings> | null;
+    if (!stored || typeof stored !== "object") return defaultView;
+    return {
+      opacity: typeof stored.opacity === "number" && stored.opacity >= 30 && stored.opacity <= 100 ? stored.opacity : defaultView.opacity,
+      mode: stored.mode === "focus" ? "focus" : "compact",
+      showControls: typeof stored.showControls === "boolean" ? stored.showControls : defaultView.showControls,
+      showTitle: typeof stored.showTitle === "boolean" ? stored.showTitle : defaultView.showTitle,
+      showTimer: typeof stored.showTimer === "boolean" ? stored.showTimer : defaultView.showTimer
+    };
+  } catch {
+    return defaultView;
+  }
+}
+
+const storedView = getStoredView();
 
 function getStoredFontScale() {
   try {
@@ -228,11 +264,11 @@ function App() {
   const overlayShell = useRef<HTMLElement | null>(null);
   const controlsPanel = useRef<HTMLElement | null>(null);
   const [currentLine, setCurrentLine] = useState(0);
-  const [opacity, setOpacity] = useState(86);
-  const [mode, setMode] = useState<DisplayMode>("compact");
-  const [showControls, setShowControls] = useState(true);
-  const [showTitle, setShowTitle] = useState(true);
-  const [showTimer, setShowTimer] = useState(true);
+  const [opacity, setOpacity] = useState(storedView.opacity);
+  const [mode, setMode] = useState<DisplayMode>(storedView.mode);
+  const [showControls, setShowControls] = useState(storedView.showControls);
+  const [showTitle, setShowTitle] = useState(storedView.showTitle);
+  const [showTimer, setShowTimer] = useState(storedView.showTimer);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showBuddySettings, setShowBuddySettings] = useState(false);
   const [buddySettings, setBuddySettings] = useState<BuddySettings>(getStoredBuddySettings);
@@ -350,6 +386,15 @@ function App() {
       }
     }
   }
+
+  useEffect(() => {
+    try {
+      const view: ViewSettings = { opacity, mode, showControls, showTitle, showTimer };
+      localStorage.setItem(viewStorageKey, JSON.stringify(view));
+    } catch {
+      // Losing these only means the defaults next time.
+    }
+  }, [opacity, mode, showControls, showTitle, showTimer]);
 
   useEffect(() => {
     try {
