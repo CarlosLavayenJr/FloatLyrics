@@ -275,6 +275,9 @@ export default function Dancer({
     let width = 0;
     let height = 0;
     let floorY = 0;
+    // Bottom of the window's top bar (its drag area), which the grab handle stays below.
+    let topBarBottom = 0;
+    let hitboxStyle = "";
     let figure: StickFigure | null = null;
     // Which side the stick figure is standing on (-1 left, 1 right) and the trip in progress.
     let side: -1 | 1 = -1;
@@ -354,6 +357,8 @@ export default function Dancer({
       width = measuredStage.clientWidth;
       height = measuredStage.clientHeight;
       const stageTop = measuredStage.getBoundingClientRect().top;
+      const topBar = measuredStage.parentElement?.querySelector(".top-bar");
+      topBarBottom = topBar ? topBar.getBoundingClientRect().bottom - stageTop : 0;
       const controls = controlsRef.current;
       floorY = controls
         ? Math.min(height - 4, controls.getBoundingClientRect().top - stageTop + 2)
@@ -782,12 +787,23 @@ export default function Dancer({
 
       drawPartner(seed, beat, bpm, danceProfile, section, isSide, sideX, x, scale, room, now, isIdle);
 
-      // Keep the grab handle over him.
+      // Keep the grab handle over him. It's a hole in the window's drag area, and on Windows
+      // every change to that area is costly and can turn a click on the top bar into a window
+      // drag (the window flashes and the button doesn't work). So it stays below the top bar,
+      // and snaps to an 8 px grid so it only moves when he has really moved.
       figureBox = { x: originX - 30 * scale, top: floorY - lift - 128 * scale, width: 60 * scale, height: 128 * scale };
       if (hitboxElement) {
-        hitboxElement.style.transform = `translate(${figureBox.x.toFixed(0)}px, ${figureBox.top.toFixed(0)}px)`;
-        hitboxElement.style.width = `${figureBox.width.toFixed(0)}px`;
-        hitboxElement.style.height = `${figureBox.height.toFixed(0)}px`;
+        const left = Math.floor(figureBox.x / 8) * 8;
+        const top = Math.max(Math.ceil(topBarBottom), Math.floor(figureBox.top / 8) * 8);
+        const right = Math.ceil((figureBox.x + figureBox.width) / 8) * 8;
+        const bottom = Math.ceil((figureBox.top + figureBox.height) / 8) * 8;
+        const style = `${left} ${top} ${right - left} ${Math.max(0, bottom - top)}`;
+        if (style !== hitboxStyle) {
+          hitboxStyle = style;
+          hitboxElement.style.transform = `translate(${left}px, ${top}px)`;
+          hitboxElement.style.width = `${right - left}px`;
+          hitboxElement.style.height = `${Math.max(0, bottom - top)}px`;
+        }
       }
       return { x, scale, room };
     }
