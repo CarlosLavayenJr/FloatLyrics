@@ -76,8 +76,7 @@ const buddyStorageKey = "floatlyrics.buddy";
 const buddyOptions: Array<{ id: BuddyKind; label: string; title: string }> = [
   { id: "off", label: "Off", title: "No dancer" },
   ...(hasMonoArt ? [{ id: "mono" as const, label: "Mono", title: "Mono dances along" }] : []),
-  { id: "stick", label: "Stick", title: "A hand-drawn stick figure dances along" },
-  { id: "crew", label: "Crew", title: "A row of stick figures; more join as the window widens" }
+  { id: "stick", label: "Stick", title: "A hand-drawn stick figure dances along" }
 ];
 const lyricSyncStorageKey = "floatlyrics.lyric-sync-adjustments.v1";
 const minimumFontScale = 70;

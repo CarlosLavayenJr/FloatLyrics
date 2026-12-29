@@ -1,9 +1,18 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
 import type { SpotifyPlayback } from "./lib/spotify";
-import { blendPoses, getDancePose, getStickDrawing, restPose, smoothStep } from "./stickFigure";
+import {
+  blendPoses,
+  getDancePose,
+  getPhraseHeadphones,
+  getStickDrawing,
+  getTravelFraction,
+  phraseBeats,
+  restPose,
+  smoothStep
+} from "./stickFigure";
 
-export type BuddyKind = "off" | "mono" | "stick" | "crew";
+export type BuddyKind = "off" | "mono" | "stick";
 
 // Mono's artwork is personal and gitignored; the option only appears when it is present locally.
 const privateArt = import.meta.glob<string>("./assets/private/monkey-*-ink.png", {
@@ -22,11 +31,16 @@ const travelEveryBeats = 32;
 const travelBeats = 2;
 const idleBpm = 42;
 const boilFrameMs = 120;
-const crewOffsets = [0, 0.04, -0.03, 0.06, -0.05, 0.02];
+const travelEveryPhrases = 4;
 const headphonesChangeMs = 1100;
 const svgNamespace = "http://www.w3.org/2000/svg";
 
-type StickFigure = { group: SVGGElement; thin: SVGPathElement; thick: SVGPathElement };
+type StickFigure = {
+  group: SVGGElement;
+  shadow: SVGPathElement;
+  thin: SVGPathElement;
+  thick: SVGPathElement;
+};
 
 type DancerProps = {
   kind: BuddyKind;
@@ -62,12 +76,17 @@ export default function Dancer({
     const stageElement = stage.current;
     if (kind === "off" || !stageElement) return;
     const measuredStage = stageElement;
+    // Captured up front: StrictMode detaches refs before effect cleanup runs.
+    const stickSvgElement = stickSvg.current;
 
     const reducedMotion = prefersReducedMotion();
     let width = 0;
     let height = 0;
     let floorY = 0;
-    let figures: StickFigure[] = [];
+    let figure: StickFigure | null = null;
+    // Which side the stick figure is standing on (-1 left, 1 right) and the trip in progress.
+    let side: -1 | 1 = -1;
+    let trip: { phrase: number; from: -1 | 1 } | null = null;
     let animationFrame = 0;
     let lastFrameAt = performance.now();
     let lastBoilAt = 0;
@@ -87,32 +106,24 @@ export default function Dancer({
       floorY = controls
         ? Math.min(height - 4, controls.getBoundingClientRect().top - stageTop + 2)
         : height - 8;
-      if (kind === "stick" || kind === "crew") buildStickFigures();
+      if (kind === "stick") buildStickFigure();
     }
 
-    function getCrewLayout() {
-      const figureHeight = Math.min(110, Math.max(40, floorY * 0.42));
-      const count = Math.min(14, Math.max(3, Math.round(width / (figureHeight * 0.85))));
-      return { figureHeight, count };
-    }
-
-    function buildStickFigures() {
-      const svg = stickSvg.current;
+    function buildStickFigure() {
+      const svg = stickSvgElement;
       if (!svg) return;
-      const count = kind === "crew" ? getCrewLayout().count : 1;
       svg.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
-      if (figures.length === count) return;
+      if (figure) return;
 
-      svg.replaceChildren();
-      figures = Array.from({ length: count }, () => {
-        const group = document.createElementNS(svgNamespace, "g");
-        const thin = document.createElementNS(svgNamespace, "path");
-        const thick = document.createElementNS(svgNamespace, "path");
-        thick.classList.add("stick-thick");
-        group.append(thin, thick);
-        svg.appendChild(group);
-        return { group, thin, thick };
-      });
+      const group = document.createElementNS(svgNamespace, "g");
+      const shadow = document.createElementNS(svgNamespace, "path");
+      const thin = document.createElementNS(svgNamespace, "path");
+      const thick = document.createElementNS(svgNamespace, "path");
+      shadow.classList.add("stick-shadow");
+      thick.classList.add("stick-thick");
+      group.append(shadow, thin, thick);
+      svg.appendChild(group);
+      figure = { group, shadow, thin, thick };
     }
 
     function getProgressMs(deltaMs: number) {
@@ -196,52 +207,50 @@ export default function Dancer({
         : `rotate(${-up * 34 * energy}deg)`;
     }
 
-    function drawFigure(
-      figure: StickFigure,
-      seed: string,
-      beat: number,
-      bpm: number,
-      isIdle: boolean,
-      x: number,
-      scale: number,
-      facing: number,
-      opacity: number
-    ) {
-      const pose = blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle), energy);
-      const drawing = getStickDrawing(pose, headphones, reachForCups);
-      const spin = Math.cos(2 * Math.PI * pose.spin);
-      const turn = Math.abs(spin) < 0.06 ? 0.06 * Math.sign(spin || 1) : spin;
+    function renderStick(beat: number, bpm: number, seed: string, isIdle: boolean) {
+      if (!figure) return;
+
+      const isSide = width / Math.max(1, height) >= sideLayoutAspect;
+      const figureHeight = Math.max(40, (floorY - 24) * (isSide ? 0.88 : 0.92));
+      const scale = figureHeight / stickUnitHeight;
+      const sideX = (at: -1 | 1) => (at === -1 ? 20 + 36 * scale : width - 36 - 36 * scale);
+      const canTravel = isSide && !reducedMotion && !isIdle && sideX(1) - sideX(-1) > 40 * scale;
+      const isTravelPhrase = (phrase: number) =>
+        canTravel && ((phrase % travelEveryPhrases) + travelEveryPhrases) % travelEveryPhrases === travelEveryPhrases - 1;
+
+      const phrase = Math.floor(beat / phraseBeats);
+      if (trip && trip.phrase !== phrase) {
+        side = trip.from === -1 ? 1 : -1;
+        trip = null;
+      }
+      if (!trip && isTravelPhrase(phrase)) trip = { phrase, from: side };
+
+      let x = isSide ? sideX(side) : width / 2;
+      let travel: { direction: 1 | -1; distance: number } | undefined;
+      if (trip && isSide) {
+        const to: -1 | 1 = trip.from === -1 ? 1 : -1;
+        const start = sideX(trip.from);
+        const end = sideX(to);
+        x = start + (end - start) * getTravelFraction(beat - phrase * phraseBeats);
+        travel = { direction: to, distance: Math.abs(end - start) / scale };
+      }
+
+      // Headphones come on and off between moves, and always come off when the music stops.
+      const phraseHeadphones = getPhraseHeadphones(seed, beat, bpm, isTravelPhrase);
+      const worn = headphones * phraseHeadphones.worn;
+      const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
+
+      const pose = blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel), energy);
+      const drawing = getStickDrawing(pose, worn, reach);
+      figure.shadow.setAttribute("d", drawing.shadow);
+      figure.shadow.style.opacity = String(drawing.shadowOpacity);
       figure.thin.setAttribute("d", drawing.thin);
       figure.thick.setAttribute("d", drawing.thick);
       figure.group.setAttribute(
         "transform",
-        `translate(${(x + pose.shiftX * scale * facing).toFixed(1)} ${floorY.toFixed(1)}) ` +
-          `scale(${(scale * facing * turn).toFixed(3)} ${scale.toFixed(3)})`
+        `translate(${(x + pose.shiftX * scale).toFixed(1)} ${floorY.toFixed(1)}) scale(${scale.toFixed(3)})`
       );
-      figure.group.style.opacity = String(opacity);
-    }
-
-    function renderStick(beat: number, bpm: number, seed: string, isIdle: boolean) {
-      if (figures.length === 0) return;
-
-      if (kind === "stick") {
-        const isSide = width / Math.max(1, height) >= sideLayoutAspect;
-        const figureHeight = Math.max(40, (floorY - 24) * (isSide ? 0.88 : 0.92));
-        const scale = figureHeight / stickUnitHeight;
-        const placement = getSoloPlacement(beat, 60 * scale);
-        drawFigure(figures[0], seed, beat, bpm, isIdle, placement.x, scale, placement.facing, placement.opacity);
-        return;
-      }
-
-      const { figureHeight, count } = getCrewLayout();
-      const scale = figureHeight / stickUnitHeight;
-      const spacing = (width - 40) / count;
-      figures.forEach((figure, index) => {
-        const offset = crewOffsets[index % crewOffsets.length];
-        const facing = index % 2 === 0 ? 1 : -1;
-        const x = 20 + spacing * (index + 0.5);
-        drawFigure(figure, `${seed}:${index}`, beat + offset, bpm, isIdle, x, scale, facing, 0.28);
-      });
+      figure.group.style.opacity = String(isSide ? 0.55 : 0.18);
     }
 
     function frame(now: number) {
@@ -296,7 +305,8 @@ export default function Dancer({
     return () => {
       window.cancelAnimationFrame(animationFrame);
       resizeObserver.disconnect();
-      stickSvg.current?.replaceChildren();
+      stickSvgElement?.replaceChildren();
+      figure = null;
     };
   }, [kind, controlsRef]);
 

@@ -204,6 +204,12 @@ input[type="range"]:disabled {
   stroke-width: 6.5;
 }
 
+.stick-stage .stick-shadow {
+  fill: var(--theme-text);
+  fill-opacity: 0.22;
+  stroke: none;
+}
+
 .top-bar,
 .lyrics,
 .controls {
