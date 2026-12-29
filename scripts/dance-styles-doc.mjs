@@ -19,6 +19,8 @@ const moves = (weights = {}) =>
     .join(", ");
 const travel = (weights = {}) =>
   Object.entries(weights).map(([mode, weight]) => `${mode} ×${weight}`).join(", ") || "—";
+const sections = (map = {}) =>
+  Object.entries(map).map(([part, move]) => `${part} → ${move}`).join(", ") || "—";
 const pattern = (regex) => (regex ? `\`${regex.source.replace(/\|/g, "\\|")}\`` : "—");
 
 const lines = [
@@ -28,21 +30,25 @@ const lines = [
   "",
   "Genres come from Deezer album genres. The first style that matches a genre, artist, or title wins;",
   "easter eggs are checked first and layered on top. Weights replace a move's default weight.",
+  "Song sections come from the synced lyrics: long gaps between lines are instrumental breaks,",
+  "lines that keep repeating are the chorus, and the time before the first and after the last line",
+  "is the intro and outro. A section move takes over that phrase; choruses without one use the",
+  "easter egg's signature or the style's favourite moves.",
   "",
   "## Genre styles",
   "",
-  "| Style | Genres | Artist / title hints | Moves | Travel |",
-  "| --- | --- | --- | --- | --- |",
+  "| Style | Genres | Artist / title hints | Moves | Song sections | Travel |",
+  "| --- | --- | --- | --- | --- | --- |",
   ...genreStyles.map((style) =>
-    `| ${style.name} | ${pattern(style.genres)} | ${[style.artists, style.titles].filter(Boolean).map(pattern).join("<br>") || "—"} | ${moves(style.moves)} | ${travel(style.travel)} |`
+    `| ${style.name} | ${pattern(style.genres)} | ${[style.artists, style.titles].filter(Boolean).map(pattern).join("<br>") || "—"} | ${moves(style.moves)} | ${sections(style.sections)} | ${travel(style.travel)} |`
   ),
   "",
   "## Easter eggs",
   "",
-  "| Name | Title | Artist | Signature move (every other phrase) | Extra moves | Travel |",
-  "| --- | --- | --- | --- | --- | --- |",
+  "| Name | Title | Artist | Signature move | Extra moves | Song sections | Travel |",
+  "| --- | --- | --- | --- | --- | --- | --- |",
   ...easterEggs.map((egg) =>
-    `| ${egg.name} | ${pattern(egg.title)} | ${pattern(egg.artist)} | ${egg.signature ?? "—"} | ${moves(egg.moves) || "—"} | ${travel(egg.travel)} |`
+    `| ${egg.name} | ${pattern(egg.title)} | ${pattern(egg.artist)} | ${egg.signature ?? "—"} | ${moves(egg.moves) || "—"} | ${sections(egg.sections)} | ${travel(egg.travel)} |`
   ),
   ""
 ];

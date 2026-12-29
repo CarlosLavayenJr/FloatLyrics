@@ -6,6 +6,8 @@
 // (and the genre-only moves stay at 0). `travel` scales how often he skates, skips, or takes
 // the monkey bars across the screen.
 
+import type { SectionKind } from "./lib/sections";
+
 export type TrackInfo = {
   title: string;
   artist: string;
@@ -20,6 +22,8 @@ export type DanceProfile = {
   /** An easter egg's dance, done on every other phrase. */
   signature?: string;
   travel: Partial<Record<"skate" | "skip" | "bars", number>>;
+  /** Moves for parts of the song found in the lyrics: intro, instrumental breaks, outro, chorus. */
+  sections: Partial<Record<SectionKind, string>>;
 };
 
 type Style = {
@@ -31,6 +35,7 @@ type Style = {
   titles?: RegExp;
   moves: Record<string, number>;
   travel?: DanceProfile["travel"];
+  sections?: DanceProfile["sections"];
 };
 
 type EasterEgg = {
@@ -40,18 +45,21 @@ type EasterEgg = {
   signature?: string;
   moves?: Record<string, number>;
   travel?: DanceProfile["travel"];
+  sections?: DanceProfile["sections"];
 };
 
 // Checked in order; the first style whose genre, artist, or title pattern matches wins.
 export const genreStyles: Style[] = [
   {
     name: "Acoustic version",
+    sections: { intro: "acoustic-guitar", instrumental: "acoustic-guitar", outro: "acoustic-guitar" },
     genres: /^acoustic$/i,
     titles: /acoustic|unplugged|stripped|mtv live|live session|in session|live from the/i,
     moves: { "acoustic-guitar": 9, sway: 3 }
   },
   {
     name: "Brazilian",
+    sections: { instrumental: "capoeira", chorus: "samba" },
     genres: /brazil|samba|bossa|mpb|sertanejo|forr[oó]|pagode|ax[eé]|baile funk|funk carioca/i,
     artists: /jorge ben|s[eé]rgio mendes|gilberto gil|caetano|jo[aã]o gilberto|jobim|anitta|seu jorge|marisa monte|elis regina|ludmilla|tim maia|os mutantes|bebel gilberto|ivete sangalo|pabllo vittar|alceu valen[cç]a|djavan|chico buarque/i,
     titles: /ção|ções|\bnão\b|\bvocê\b|\bsaudade\b/i,
@@ -59,6 +67,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Celtic",
+    sections: { instrumental: "riverdance", intro: "riverdance" },
     genres: /celtic|irish|scottish|gaelic/i,
     artists: /the pogues|dropkick murphys|flogging molly|the dubliners|clannad|enya|the chieftains|riverdance|celtic woman|the corrs/i,
     moves: { riverdance: 7, "line-dance": 2, clap: 2 },
@@ -66,6 +75,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Russian and Eastern European",
+    sections: { instrumental: "kazachok" },
     genres: /russian|ukrain|polish|balkan|slavic|hardbass|eastern europe/i,
     artists: /boney m|little big|t\.?a\.?t\.?u|leningrad|go_a|verka serduchka|goran bregovi[cć]|shantel|dj blyatman/i,
     titles: /kalinka|katyusha|korobeiniki|rasputin|cossack/i,
@@ -73,18 +83,21 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Indian and Bollywood",
+    sections: { instrumental: "bhangra", chorus: "bhangra" },
     genres: /indian|bollywood|bhangra|punjabi|desi|tollywood/i,
     artists: /diljit|ap dhillon|sidhu moose|daler mehndi|panjabi mc|honey singh|badshah|guru randhawa|arijit singh|a\.?\s?r\.?\s?rahman|shreya ghoshal|karan aujla|shubh\b/i,
     moves: { bhangra: 8, clap: 2, hype: 1 }
   },
   {
     name: "Afrobeats",
+    sections: { instrumental: "azonto" },
     genres: /african|afro|amapiano|highlife|naija/i,
     artists: /wizkid|burna boy|davido|tems|rema|ayra starr|asake|fireboy|ckay|tyla|mr eazi|yemi alade|fela kuti|tiwa savage|omah lay|kizz daniel/i,
     moves: { azonto: 7, bounce: 2, "two-step": 2, sway: 2 }
   },
   {
     name: "Folk and singer-songwriter",
+    sections: { intro: "acoustic-guitar", instrumental: "acoustic-guitar", outro: "acoustic-guitar" },
     genres: /folk|singer|songwriter|acoustic/i,
     artists: /jack johnson|ben harper|g\.?\s?love|xavier rudd|donavon frankenreiter|matt costa|alo\b|john mayer|james taylor|cat stevens|yusuf|neil young|bob dylan|paul simon|simon & garfunkel|john denver|joni mitchell|jim croce|mumford|lumineers|bon iver|iron & wine|jos[eé] gonz[aá]lez|damien rice|tracy chapman|nick drake|passenger|vance joy|ben howard|fleet foxes|the head and the heart|noah kahan|gregory alan isakov|ray lamontagne|jason mraz|sufjan stevens|phoebe bridgers|ed sheeran|colbie caillat|kina grannis|tash sultana|dermot kennedy|hozier|zach bryan|the paper kites|of monsters and men|the tallest man on earth|angus & julia stone|novo amor|jack white acoustic/i,
     moves: { "acoustic-guitar": 7, sway: 3, clap: 1 },
@@ -92,6 +105,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Rock and roll",
+    sections: { instrumental: "electric-guitar", chorus: "twist" },
     genres: /rock ?(&|and|n'?) ?roll|rockabilly|oldies|doo.?wop|surf/i,
     artists: /elvis presley|chuck berry|chubby checker|little richard|buddy holly|jerry lee lewis|bill haley|the beach boys|ritchie valens|eddie cochran|the everly brothers|bo diddley|fats domino/i,
     moves: { twist: 6, "electric-guitar": 3, "two-step": 2, clap: 2 },
@@ -99,6 +113,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Ska",
+    sections: { instrumental: "skank", intro: "skank" },
     genres: /ska\b|two.?tone/i,
     artists: /the specials|madness|reel big fish|sublime|no doubt|the mighty mighty bosstones|streetlight manifesto|less than jake|the selecter|operation ivy/i,
     moves: { skank: 7, pogo: 2, sway: 1 },
@@ -106,6 +121,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Punk",
+    sections: { intro: "pogo", instrumental: "guitar-solo", chorus: "pogo" },
     genres: /punk|hardcore|emo|pop.?punk|grunge/i,
     artists: /ramones|sex pistols|the clash|green day|blink-?182|sum 41|the offspring|bad religion|nofx|rancid|misfits|my chemical romance|paramore|fall out boy|the descendents|idles|turnstile/i,
     moves: { pogo: 6, headbang: 3, "electric-guitar": 3, "air-drums": 2 },
@@ -113,6 +129,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Metal",
+    sections: { intro: "electric-guitar", instrumental: "guitar-solo", outro: "guitar-solo", chorus: "headbang" },
     genres: /metal|djent|thrash/i,
     artists: /metallica|slayer|iron maiden|megadeth|slipknot|system of a down|pantera|black sabbath|judas priest|motörhead|motorhead|\btool\b|lamb of god|gojira|mastodon|korn|rammstein|avenged sevenfold|disturbed|sepultura|\bdio\b|ghost|bring me the horizon|trivium|machine head|deftones/i,
     moves: { headbang: 7, "electric-guitar": 6, "air-drums": 3, "air-guitar": 2, hype: 2 },
@@ -120,12 +137,14 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Rock",
+    sections: { intro: "electric-guitar", instrumental: "guitar-solo", outro: "guitar-solo" },
     genres: /rock|alternative|indie/i,
     moves: { "electric-guitar": 5, headbang: 4, "air-drums": 3, "air-guitar": 2, hype: 2, pogo: 1 },
     travel: { skate: 2 }
   },
   {
     name: "Hip-hop",
+    sections: { intro: "head-bop", instrumental: "breakdance" },
     genres: /rap|hip.?hop|trap|drill|grime/i,
     moves: {
       "head-bop": 5,
@@ -143,72 +162,85 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Electronic",
+    sections: { intro: "dj-scratch", instrumental: "drop", outro: "dj-scratch" },
     genres: /electro|dance|house|techno|edm|trance|drum|dubstep|club|garage|hardstyle/i,
     moves: { shuffle: 5, "fist-pump": 4, "arm-wave": 3, "dj-scratch": 3, hype: 3, robot: 2, "running-man": 2, floss: 2 }
   },
   {
     name: "K-pop",
+    sections: { instrumental: "arm-wave", chorus: "hand-heart" },
     genres: /k-?pop|j-?pop|asian/i,
     moves: { "hand-heart": 5, "arm-wave": 3, gangnam: 3, floss: 2, disco: 2, clap: 2 }
   },
   {
     name: "Salsa and tropical",
+    sections: { instrumental: "salsa" },
     genres: /salsa|mambo|merengue|tropical|son cubano|timba/i,
     artists: /celia cruz|marc anthony|h[eé]ctor lavoe|tito puente|gloria estefan|buena vista|willie col[oó]n|rub[eé]n blades|la sonora/i,
     moves: { salsa: 7, sway: 2, clap: 2 }
   },
   {
     name: "Bachata",
+    sections: { instrumental: "bachata" },
     genres: /bachata/i,
     artists: /romeo santos|aventura|prince royce|juan luis guerra|xtreme/i,
     moves: { bachata: 7, sway: 2, salsa: 1 }
   },
   {
     name: "Latin",
+    sections: { instrumental: "salsa" },
     genres: /latin|reggaeton|cumbia|mexican|urbano|dembow/i,
     moves: { macarena: 3, bachata: 3, salsa: 2, sway: 3, clap: 2, "two-step": 2, hype: 1 }
   },
   {
     name: "R&B and funk",
+    sections: { instrumental: "moonwalk" },
     genres: /r&b|rnb|soul|funk|motown|neo.?soul/i,
     moves: { "two-step": 4, moonwalk: 3, carlton: 3, disco: 2, sway: 2, vogue: 1, "arm-wave": 1 }
   },
   {
     name: "Disco",
+    sections: { instrumental: "vogue", chorus: "disco" },
     genres: /disco|boogie|nu.?disco/i,
     moves: { disco: 6, vogue: 3, "two-step": 2, "hand-heart": 1, moonwalk: 2 }
   },
   {
     name: "Country",
+    sections: { intro: "acoustic-guitar", instrumental: "acoustic-guitar", chorus: "line-dance" },
     genres: /country|bluegrass|americana|honky/i,
     moves: { "line-dance": 6, "acoustic-guitar": 4, "two-step": 3, clap: 3, sway: 2 },
     travel: { skip: 2 }
   },
   {
     name: "Classical and film",
+    sections: { intro: "conductor", instrumental: "conductor", outro: "conductor" },
     genres: /classical|opera|orchestra|film|games|soundtrack|score/i,
     moves: { conductor: 8, sway: 3 },
     travel: { skate: 0.4 }
   },
   {
     name: "Jazz and blues",
+    sections: { instrumental: "air-drums" },
     genres: /jazz|blues|swing|big band/i,
     moves: { sway: 4, "two-step": 3, bounce: 2, "electric-guitar": 2, moonwalk: 2, conductor: 1 }
   },
   {
     name: "Reggae",
+    sections: { instrumental: "skank" },
     genres: /reggae|dancehall|dub\b|roots/i,
     artists: /bob marley|peter tosh|jimmy cliff|toots|burning spear|damian marley|ub40|sean paul|shaggy|chronixx|protoje|steel pulse|koffee|skip marley|stick figure|rebelution|slightly stoopid/i,
     moves: { sway: 5, bounce: 3, skank: 2, "head-bop": 2 }
   },
   {
     name: "Kids",
+    sections: { chorus: "chicken-dance" },
     genres: /kids|children/i,
     moves: { "chicken-dance": 4, ymca: 3, macarena: 3, clap: 3, floss: 3, sprinkler: 2 },
     travel: { skip: 3 }
   },
   {
     name: "Pop",
+    sections: { instrumental: "two-step" },
     genres: /pop/i,
     moves: { disco: 3, clap: 3, "hand-heart": 2, "two-step": 2, sprinkler: 2, floss: 2, vogue: 1, ymca: 1, macarena: 1 }
   }
@@ -216,6 +248,30 @@ export const genreStyles: Style[] = [
 
 // Checked before genres and layered on top of the genre style. Specific songs come before artists.
 export const easterEggs: EasterEgg[] = [
+  // Songs whose structure is the point: acoustic intros that turn into big electric solos.
+  {
+    name: "Stairway to Heaven",
+    title: /stairway to heaven/i,
+    moves: { "acoustic-guitar": 5, "electric-guitar": 4, sway: 3 },
+    sections: { intro: "acoustic-guitar", instrumental: "guitar-solo", outro: "guitar-solo" }
+  },
+  {
+    name: "Hotel California",
+    title: /hotel california/i,
+    moves: { "acoustic-guitar": 4, "electric-guitar": 4, sway: 3 },
+    sections: { intro: "acoustic-guitar", instrumental: "guitar-solo", outro: "guitar-solo" }
+  },
+  {
+    name: "Acoustic intros",
+    title: /wish you were here|nothing else matters|fade to black|patience|more than a feeling|blackbird|tears in heaven/i,
+    sections: { intro: "acoustic-guitar", instrumental: "guitar-solo" }
+  },
+  {
+    name: "Epic outro solos",
+    title: /free bird|comfortably numb|november rain|layla|while my guitar gently weeps|bohemian rhapsody/i,
+    sections: { instrumental: "guitar-solo", outro: "guitar-solo" },
+    moves: { headbang: 4 }
+  },
   // Songs with their own dance
   { name: "Y.M.C.A.", title: /y\.?\s?m\.?\s?c\.?\s?a/i, signature: "ymca" },
   { name: "Macarena", title: /macarena/i, signature: "macarena" },
@@ -281,7 +337,7 @@ export const easterEggs: EasterEgg[] = [
   },
   {
     name: "Guitar heroes",
-    title: /sweet child o'? ?mine|johnny b\.? goode|smoke on the water|thunderstruck|back in black|enter sandman|highway to hell|crazy train|paranoid|eruption|seven nation army|free bird|layla|purple haze|stairway to heaven|master of puppets|through the fire and flames|cliffs of dover|sultans of swing/i,
+    title: /sweet child o'? ?mine|johnny b\.? goode|smoke on the water|thunderstruck|back in black|enter sandman|highway to hell|crazy train|paranoid|eruption|seven nation army|free bird|layla|purple haze|master of puppets|through the fire and flames|cliffs of dover|sultans of swing/i,
     signature: "electric-guitar"
   },
 
@@ -320,7 +376,7 @@ function describe(moves: Record<string, number>) {
 }
 
 export function getDanceProfile(track: TrackInfo | null): DanceProfile {
-  if (!track) return { key: "default", label: "", weights: {}, travel: {} };
+  if (!track) return { key: "default", label: "", weights: {}, travel: {}, sections: {} };
 
   const style = genreStyles.find((candidate) =>
     track.genres.some((genre) => candidate.genres.test(genre)) ||
@@ -335,6 +391,7 @@ export function getDanceProfile(track: TrackInfo | null): DanceProfile {
 
   const weights = { ...style?.moves, ...egg?.moves };
   const travel = { ...style?.travel, ...egg?.travel };
+  const sections = { ...style?.sections, ...egg?.sections };
   const label = egg
     ? `Easter egg: ${egg.name}`
     : style
@@ -345,6 +402,7 @@ export function getDanceProfile(track: TrackInfo | null): DanceProfile {
     label,
     weights,
     signature: egg?.signature,
-    travel
+    travel,
+    sections
   };
 }

@@ -41,3 +41,15 @@ test("acoustic songs get the acoustic, hard rock gets the electric", () => {
   assert.equal(profile("Wonderwall", "Oasis", ["Rock"]).signature, "acoustic-guitar");
   assert.equal(profile("Sweet Child O' Mine", "Guns N' Roses", ["Rock"]).signature, "electric-guitar");
 });
+
+test("song sections pick the right move for the style", () => {
+  const stairway = getDanceProfile({ title: "Stairway to Heaven", artist: "Led Zeppelin", genres: ["Rock"] });
+  assert.equal(stairway.sections.intro, "acoustic-guitar");
+  assert.equal(stairway.sections.instrumental, "guitar-solo");
+  const rock = getDanceProfile({ title: "Some Rock Song", artist: "A Band", genres: ["Rock"] });
+  assert.equal(rock.sections.intro, "electric-guitar");
+  const electronic = getDanceProfile({ title: "Club Thing", artist: "DJ", genres: ["Dance"] });
+  assert.equal(electronic.sections.instrumental, "drop");
+  const sectionMoves = [...genreStyles, ...easterEggs].flatMap((entry) => Object.values(entry.sections ?? {}));
+  for (const move of sectionMoves) assert.ok(danceMoveNames.includes(move), `unknown section move "${move}"`);
+});

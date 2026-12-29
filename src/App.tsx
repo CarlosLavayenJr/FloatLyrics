@@ -41,6 +41,7 @@ import {
 import { formatTime, getActiveLyricIndex, getLyrics, type LyricLine } from "./lib/lyrics";
 import { getLyricSyncTrackKey } from "./lib/lyricTiming";
 import { buildBeatGrid } from "./lib/beat";
+import { getSongSections } from "./lib/sections";
 import Dancer, { hasMonoArt, type BuddyKind } from "./Dancer";
 import { getDanceProfile } from "./danceStyles";
 import { romanizeLyrics } from "./lib/romanize";
@@ -280,6 +281,10 @@ function App() {
   const hasSyncedLyrics = lyrics.length > 0;
   const trackBpm = trackInfo?.bpm ?? null;
   const beatGrid = useMemo(() => buildBeatGrid(trackBpm, lyrics), [trackBpm, lyrics]);
+  const songSections = useMemo(
+    () => getSongSections(lyrics, playback?.duration_ms ?? 0),
+    [lyrics, playback?.duration_ms]
+  );
   const danceProfile = useMemo(
     () => playback
       ? getDanceProfile({ title: playback.title, artist: playback.artist, genres: trackInfo?.genres ?? [] })
@@ -937,6 +942,7 @@ function App() {
           playbackUpdatedAt={playbackUpdatedAt}
           syncAdjustmentMs={lyricSyncAdjustmentMs}
           profile={danceProfile}
+          sections={songSections}
           controlsRef={controlsPanel}
         />
         <div className="top-bar">

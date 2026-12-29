@@ -8,11 +8,11 @@ const {
   getActiveLyricIndex,
   parseLrc,
   selectBestLyricsCandidate
-} = require("../.test-build/lyrics.js");
+} = require("../.test-build/lib/lyrics.js");
 const {
   correctConservativeLyricDrift,
   getLyricSyncTrackKey
-} = require("../.test-build/lyricTiming.js");
+} = require("../.test-build/lib/lyricTiming.js");
 
 test("keeps the lyric timeline inactive during an instrumental intro", () => {
   const lines = [

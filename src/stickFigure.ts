@@ -1,4 +1,5 @@
 import type { DanceProfile } from "./danceStyles";
+import type { SectionKind } from "./lib/sections";
 
 // Procedural 2.5D stick-figure dancer.
 // Body frame: x to the figure's right (screen right when facing the camera), y up, z towards the camera.
@@ -2071,6 +2072,99 @@ const moves: Move[] = [
       };
     }
   },
+  // ---- Song sections (instrumental breaks found in the lyrics) ----
+  {
+    name: "guitar-solo",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat: t, down }) => {
+      const shred = Math.sin(Math.PI * beat * 4);
+      const run = 0.45 + 0.4 * Math.sin(Math.PI * beat * 1.5) ** 2;
+      const base: Pose = {
+        ...restPose,
+        guitarShow: 1,
+        guitarKind: 2,
+        guitarNeck: 0.55,
+        fret: run,
+        strum: Math.cos(2 * Math.PI * beat * 4) * 0.6
+      };
+      if (t < 4) {
+        // Rock-star knee slide into shredding on the knees, leaning back, head thrown back.
+        const slide = smoothStep(t / 1.2);
+        return {
+          ...base,
+          shiftX: 18 * slide,
+          hipDrop: 34 * slide,
+          pitch: -0.32 * slide,
+          headNod: -0.5 * slide + 0.15 * shred * slide,
+          headTilt: 0.12 * shred,
+          leftFootX: -9,
+          rightFootX: 9,
+          leftFootZ: -22 * slide,
+          rightFootZ: -22 * slide,
+          leftFootLift: 2 * slide,
+          rightFootLift: 2 * slide
+        };
+      }
+      // Back up, one foot up on the monitor, leaning over it, then easing back to the spot.
+      const stand = smoothStep((t - 4) / 0.8);
+      const monitor = smoothStep((t - 4.6) / 0.5) * (1 - smoothStep((t - 7.2) / 0.5));
+      return {
+        ...base,
+        shiftX: 18 * (1 - smoothStep((t - 5) / 2.6)),
+        hipDrop: 34 * (1 - stand) + 4 + down * 3,
+        pitch: lerp(-0.32, 0.2 * monitor, stand),
+        headNod: lerp(-0.5, 0.3 + down * 0.8, stand),
+        guitarNeck: lerp(0.55, 0.25, monitor),
+        leftFootZ: -22 * (1 - stand),
+        rightFootZ: -22 * (1 - stand) + 12 * monitor,
+        rightFootLift: 20 * monitor,
+        leftFootX: -11,
+        rightFootX: 11
+      };
+    }
+  },
+  {
+    name: "drop",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, phraseBeat: t }) => {
+      if (t < 4) {
+        // The build: sinking lower, arms rising, the bounce doubling up, then a held breath.
+        const build = clamp01(t / 3.5);
+        const rate = t < 2 ? 2 : t < 3 ? 4 : 8;
+        const hold = t >= 3.5 ? 0 : 1;
+        const bounce = (0.5 + 0.5 * Math.cos(Math.PI * beat * rate)) * hold;
+        return {
+          ...restPose,
+          hipDrop: 4 + 20 * build + bounce * 3,
+          pitch: 0.2 * build,
+          headNod: 0.6 * build,
+          leftArm: lerp(0.3, 2.5, build),
+          rightArm: lerp(0.3, 2.5, build),
+          leftElbow: 0.4,
+          rightElbow: 0.4,
+          airY: bounce * 2
+        };
+      }
+      // The drop: launch, then jump and pump on every beat.
+      const launch = t < 4.6 ? Math.sin(Math.PI * clamp01((t - 4) / 0.6)) * 30 : 0;
+      const hop = t >= 4.6 ? Math.sin(Math.PI * (beat % 1)) * 14 : 0;
+      const down = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
+      return {
+        ...restPose,
+        airY: launch + hop,
+        hipDrop: (1 - Math.min(1, (launch + hop) / 14)) * 6,
+        leftArm: t < 4.6 ? 2.6 : 2.2 + down * 0.6,
+        rightArm: t < 4.6 ? 2.6 : 2.2 + down * 0.6,
+        leftElbow: 0.3,
+        rightElbow: 0.3,
+        headNod: down * 0.7,
+        leftFootLift: (launch + hop) * 0.3,
+        rightFootLift: (launch + hop) * 0.3
+      };
+    }
+  },
   {
     name: "acoustic-guitar",
     weight: 0,
@@ -2201,7 +2295,7 @@ const moves: Move[] = [
 
 export const danceMoveNames = moves.map((move) => move.name);
 
-const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {} };
+const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {}, sections: {} };
 const poolCache = new Map<string, Move[]>();
 
 // The genre style or easter egg decides how often each move comes up (danceStyles.ts).
@@ -2245,6 +2339,8 @@ export type SkateSpot = "plain" | "rail" | "kicker";
 export type TravelPlan = {
   mode: TravelMode;
   spot: SkateSpot;
+  /** How a skate trip starts: pushing off, or running with the board and dropping it. */
+  launch: "push" | "run";
   skipsPerBeat: number;
   barMoves: number;
 };
@@ -2257,10 +2353,11 @@ const barEndBeat = 6.5;
 const barHeight = 146;
 const hangingAirY = 23;
 const railHeight = 16;
-const railOnBeat = 3.7;
+const railOnBeat = 4.15;
 const railOffBeat = 4.95;
-const kickerRideBeat = 3.05;
-const kickerLaunchBeat = 3.6;
+const kickerRideBeat = 3.6;
+const kickerLaunchBeat = 4.0;
+const stanceBeat = 3.6;
 
 export function getTravelPlan(
   seed: string,
@@ -2284,16 +2381,33 @@ export function getTravelPlan(
   const mode = options[hashString(`${seed}:travel:${phrase}`) % options.length];
   const spots: SkateSpot[] = distance >= 200 ? ["plain", "rail", "kicker"] : ["plain"];
   const spot = spots[hashString(`${seed}:spot:${phrase}`) % spots.length];
-  return { mode, spot, skipsPerBeat, barMoves };
+  const launch = hashString(`${seed}:launch:${phrase}`) % 2 === 0 ? "push" : "run";
+  return { mode, spot, launch, skipsPerBeat, barMoves };
 }
 
-function skateFraction(phraseBeat: number) {
-  const u = clamp01((phraseBeat - travelStartBeat) / (travelEndBeat - travelStartBeat));
-  const accel = 0.12;
-  const top = 1 / (1 - accel);
-  if (u < accel) return (0.5 * top * u * u) / accel;
-  if (u < 1 - accel) return 0.5 * top * accel + top * (u - accel);
-  return 1 - (0.5 * top * (1 - u) ** 2) / accel;
+type SpeedRamp = { at: number; over: number; gain: number };
+
+// Speed changes as smooth ramps; distance is their exact integral (∫ smoothstep = u³ - u⁴/2).
+function rampDistance(beat: number, ramps: SpeedRamp[]) {
+  return ramps.reduce((sum, ramp) => {
+    const u = clamp01((beat - ramp.at) / ramp.over);
+    return sum + ramp.gain * (ramp.over * (u ** 3 - u ** 4 / 2) + Math.max(0, beat - ramp.at - ramp.over));
+  }, 0);
+}
+
+// Pushing: each stroke of the planted foot adds speed. Running: he gets up to speed on foot and
+// carries it onto the board. Both coast to a stop at the end.
+const pushPlantBeats = [1.65, 2.55];
+const pushRamps: SpeedRamp[] = [
+  { at: pushPlantBeats[0], over: 0.45, gain: 0.55 },
+  { at: pushPlantBeats[1], over: 0.45, gain: 0.45 },
+  { at: 6.0, over: 0.7, gain: -1 }
+];
+const runRamps: SpeedRamp[] = [{ at: 1.2, over: 0.9, gain: 1 }, { at: 6.0, over: 0.7, gain: -1 }];
+
+function skateFraction(phraseBeat: number, plan?: TravelPlan) {
+  const ramps = plan?.launch === "run" ? runRamps : pushRamps;
+  return clamp01(rampDistance(phraseBeat, ramps) / rampDistance(7.5, ramps));
 }
 
 // Monkey bars: one hand swings to the next rung per move while the other holds on.
@@ -2326,7 +2440,7 @@ function getBarHands(phraseBeat: number, moves: number) {
 
 /** Fraction of the trip the body has covered by `phraseBeat`. */
 export function getTravelFraction(phraseBeat: number, plan?: TravelPlan) {
-  if (!plan || plan.mode === "skate") return skateFraction(phraseBeat);
+  if (!plan || plan.mode === "skate") return skateFraction(phraseBeat, plan);
   if (plan.mode === "skip") return skipFraction(phraseBeat);
   const { hands } = getBarHands(phraseBeat, plan.barMoves);
   return clamp01((hands[0] + hands[1]) / 2 / (plan.barMoves - 0.5));
@@ -2505,76 +2619,170 @@ function barsAcross({ phraseBeat: t, down }: MoveContext, travel: Travel, plan: 
 function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Pose {
   const { phraseBeat: t, down, seed, phrase } = context;
   const trick = pickTricks(`${seed}:across:${phrase}`, 1)[0];
-  const at = (beat: number) => skateFraction(beat) * travel.distance;
+  const at = (beat: number) => skateFraction(beat, plan) * travel.distance;
+  const facing = (Math.PI / 2) * 0.9;
 
-  // Built riding towards screen right, mirrored for the other way.
-  const pose = ((): Pose => {
+  // Built riding towards screen right, mirrored for the other way. While he faces the way he is
+  // going, the board's yaw cancels his so it keeps its line along the ground.
+  function turnToStance(t: number, from: Pose) {
+    // Bring the back foot onto the tail and turn side-on into the riding stance.
+    const turn = smoothStep((t - (stanceBeat - 0.4)) / 0.4);
+    const yaw = facing * (1 - turn);
+    return {
+      ...blendPoses(from, skateStance, turn),
+      yaw,
+      boardYaw: -yaw,
+      leftFootOnBoard: Math.max(from.leftFootOnBoard, turn ** 2),
+      rightFootOnBoard: 1
+    };
+  }
+
+  function pushOff(t: number): Pose {
     if (t < 1) {
       const arriving = smoothStep((t - 0.2) / 0.8);
-      return {
-        ...restPose,
-        boardShow: 1,
-        boardX: lerp(-60, 0, arriving),
-        headYaw: lerp(-1.1, -0.2, arriving),
-        headNod: 0.2 + 0.4 * arriving
-      };
+      return { ...restPose, boardShow: 1, boardX: lerp(-60, 0, arriving), headYaw: lerp(-1.1, -0.2, arriving), headNod: 0.2 + 0.4 * arriving };
     }
-    if (t < 1.5) {
-      const on = smoothStep((t - 1) / 0.5);
-      return {
-        ...blendPoses(restPose, skateStance, on),
-        boardShow: 1,
-        leftFootOnBoard: on * on,
-        rightFootOnBoard: on * on,
-        rightFootLift: onBoardFootLift * on + Math.sin(Math.PI * on) * 6
-      };
-    }
-    if (t < 3) {
-      // Two pushes: the back foot steps down beside the board, stays planted on the ground
-      // while the board rolls on past it, then steps back onto the tail.
-      const pushBeats = 0.75;
-      const cycleStart = 1.5 + Math.floor((t - 1.5) / pushBeats) * pushBeats;
-      const u = (t - cycleStart) / pushBeats;
-      const plantX = -3;
-      const plantedAt = cycleStart + pushBeats * 0.2;
-      const liftedAt = cycleStart + pushBeats * 0.65;
-      let foot: { x: number; z: number; lift: number; onBoard: number };
-      if (u < 0.2) {
-        const step = smoothStep(u / 0.2);
-        foot = {
-          x: lerp(-9, plantX, step),
-          z: 8 * step,
-          lift: onBoardFootLift * (1 - step) + Math.sin(Math.PI * step) * 3,
-          onBoard: (1 - step) ** 2
-        };
-      } else if (u < 0.65) {
-        foot = { x: plantX - (at(t) - at(plantedAt)), z: 8, lift: 0, onBoard: 0 };
-      } else {
-        const back = plantX - (at(liftedAt) - at(plantedAt));
-        const step = smoothStep((u - 0.65) / 0.35);
-        foot = {
-          x: lerp(back, -9, step),
-          z: 8 * (1 - step),
-          lift: onBoardFootLift * step + Math.sin(Math.PI * step) * 6,
-          onBoard: step ** 2
-        };
-      }
-      const pushing = u >= 0.2 && u < 0.65 ? Math.sin(Math.PI * (u - 0.2) / 0.45) : 0;
-      return {
-        ...skateStance,
-        pitch: 0.12 + 0.06 * pushing,
-        hipDrop: 6 + 4 * pushing,
-        leftFootX: foot.x,
-        leftFootZ: foot.z,
-        leftFootLift: foot.lift,
-        leftFootOnBoard: foot.onBoard,
-        leftArm: 0.9 + 0.4 * pushing,
-        rightArm: 1.1 - 0.3 * pushing
-      };
-    }
+    const turnIn = smoothStep((t - 1) / 0.45);
+    const yaw = facing * turnIn;
+    // Front foot on the board over the front truck, toes forward; left foot does the pushing on
+    // the side nearest the camera.
+    const riding: Pose = {
+      ...restPose,
+      boardShow: 1,
+      yaw,
+      boardYaw: -yaw,
+      rightFootX: 9,
+      rightFootOnBoard: smoothStep((t - 1.05) / 0.3),
+      rightFootLift: onBoardFootLift,
+      leftFootX: -7,
+      pitch: 0.1,
+      hipDrop: 6,
+      headNod: 0.1
+    };
+    if (t < 1.5) return { ...riding, rightFootLift: onBoardFootLift + Math.sin(Math.PI * smoothStep((t - 1.05) / 0.3)) * 6 };
 
+    // Two pushes on the beat: reach down by the front foot, plant, drive back as the board rolls
+    // past (the board speeds up exactly while the foot is down), then swing the foot back up.
+    const pushBeats = 0.9;
+    const index = Math.min(1, Math.floor((t - 1.5) / pushBeats));
+    const cycleStart = 1.5 + index * pushBeats;
+    const u = clamp01((t - cycleStart) / pushBeats);
+    const plantedAt = pushPlantBeats[index];
+    const liftedAt = plantedAt + 0.45;
+    const reachZ = 6;
+    let foot: { z: number; lift: number };
+    if (t < plantedAt) {
+      const reach = smoothStep((t - cycleStart) / (plantedAt - cycleStart));
+      foot = { z: lerp(index === 0 ? 0 : -18, reachZ, reach), lift: (1 - reach) * (index === 0 ? 0 : 8) + Math.sin(Math.PI * reach) * 4 };
+    } else if (t < liftedAt) {
+      // Pinned to the ground: his forward axis runs at `facing` to the board's line.
+      foot = { z: reachZ - (at(t) - at(plantedAt)) / Math.sin(facing), lift: 0 };
+    } else {
+      const back = reachZ - (at(liftedAt) - at(plantedAt)) / Math.sin(facing);
+      const recover = smoothStep((t - liftedAt) / (cycleStart + pushBeats - liftedAt));
+      foot = { z: lerp(back, index === 0 ? reachZ : -18, recover * (index === 0 ? 1 : 0.4)), lift: Math.sin(Math.PI * recover) * 10 };
+    }
+    const drive = t >= plantedAt && t < liftedAt ? Math.sin((Math.PI * (t - plantedAt)) / 0.45) : 0;
+    const pushing: Pose = {
+      ...riding,
+      rightFootOnBoard: 1,
+      leftFootZ: foot.z,
+      leftFootLift: foot.lift,
+      hipDrop: 6 + 10 * drive,
+      pitch: 0.12 + 0.14 * drive,
+      leftSwing: 0.5 * drive - 0.2,
+      rightSwing: -0.6 * drive + 0.2,
+      leftArm: 0.3,
+      rightArm: 0.3,
+      leftForeSwing: 0.6,
+      rightForeSwing: 0.6
+    };
+    return t < stanceBeat - 0.4 ? pushing : turnToStance(t, { ...pushing, leftFootX: -9, leftFootZ: 0, leftFootLift: onBoardFootLift });
+  }
+
+  function runAndDrop(t: number): Pose {
+    // Running side-on with the board carried on its edge, near-side hand on the top rail.
+    const turnIn = smoothStep((t - 0.5) / 0.6);
+    const yaw = facing * turnIn;
+    const carryUntil = 3.0;
+    const runWeight = smoothStep((t - 1.1) / 0.35) * (1 - smoothStep((t - 2.85) / 0.2));
+    const travelled = at(t);
+    const cycle = 88;
+    const stride = 0.38 * cycle;
+    const phase = travelled / cycle;
+    const leg = (offset: number) => {
+      const p = (((phase + offset) % 1) + 1) % 1;
+      if (p < 0.38) return { z: stride / 2 - stride * (p / 0.38), lift: 0 };
+      const swing = (p - 0.38) / 0.62;
+      return { z: -stride / 2 + stride * smoothStep(swing), lift: Math.sin(Math.PI * swing) * 14 };
+    };
+    const left = leg(0);
+    const right = leg(0.5);
+    const pump = Math.sin(2 * Math.PI * phase);
+
+    const carried: Pose = {
+      ...restPose,
+      boardShow: 1,
+      yaw,
+      // Carried by the truck at his side, nose up, deck facing out.
+      boardYaw: -yaw,
+      boardRoll: Math.PI / 2,
+      boardPitch: Math.PI / 2 - 0.25,
+      boardX: -12,
+      boardLift: 33,
+      leftGripX: -12,
+      leftGripY: 54,
+      leftGripZ: 0,
+      leftGrip: 1,
+      leftFootX: -4,
+      rightFootX: 4,
+      leftFootZ: left.z * runWeight,
+      leftFootLift: left.lift * runWeight,
+      rightFootZ: right.z * runWeight,
+      rightFootLift: right.lift * runWeight,
+      pitch: 0.18 * runWeight,
+      hipDrop: (4 + Math.abs(pump) * 4) * runWeight,
+      rightArm: 0.15,
+      rightElbow: 0,
+      rightSwing: pump * 0.8 * runWeight,
+      rightForeSwing: 1.4 * runWeight,
+      headNod: 0.1
+    };
+    if (t < carryUntil) return carried;
+
+    // Drop it ahead: the board swings down flat under him as he hops on at speed.
+    const drop = smoothStep((t - carryUntil) / 0.3);
+    const hop = Math.sin(Math.PI * clamp01((t - carryUntil) / 0.45));
+    const landed = smoothStep((t - carryUntil - 0.3) / 0.15);
+    const dropping: Pose = {
+      ...carried,
+      boardRoll: (Math.PI / 2) * (1 - drop),
+      boardPitch: (Math.PI / 2 - 0.25) * (1 - drop),
+      boardX: lerp(-12, 0, drop),
+      boardLift: lerp(33, groundDeckLift, drop),
+      leftGrip: 1 - smoothStep((t - carryUntil) / 0.1),
+      airY: hop * 12,
+      leftFootZ: 0,
+      rightFootZ: 0,
+      leftFootX: lerp(-4, -9, landed),
+      rightFootX: lerp(4, 9, landed),
+      leftFootLift: onBoardFootLift * landed + hop * 6,
+      rightFootLift: onBoardFootLift * landed + hop * 6,
+      leftFootOnBoard: landed,
+      rightFootOnBoard: landed,
+      leftArm: 1.2,
+      rightArm: 1.2,
+      rightSwing: 0,
+      rightForeSwing: 0,
+      pitch: 0.12,
+      hipDrop: 8 * landed
+    };
+    return turnToStance(t, dropping);
+  }
+
+  const riding = ((): Pose => {
     if (plan.spot === "rail") {
-      if (t < railOnBeat - 0.35) return { ...skateStance, hipDrop: 12 * smoothStep((t - 3) / 0.4), pitch: 0.14 };
+      if (t < railOnBeat - 0.35) return { ...skateStance, hipDrop: 12 * smoothStep((t - stanceBeat) / 0.25), pitch: 0.14 };
       if (t < railOnBeat) {
         // Ollie up onto the rail.
         const up = smoothStep((t - (railOnBeat - 0.35)) / 0.35);
@@ -2641,8 +2849,8 @@ function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Po
         return { ...skateStance, hipDrop: 14 * (1 - landing), leftArm: 1.6, rightArm: 1.6 };
       }
     } else {
-      if (t < 4.2) return { ...skateStance, hipDrop: down * 3 };
-      if (t < 5.7) return doTrick(trick, t - 4.2, down);
+      if (t < 4.5) return { ...skateStance, hipDrop: down * 3 };
+      if (t < 6.0) return doTrick(trick, t - 4.5, down);
     }
 
     if (t < 6.5) return { ...skateStance, hipDrop: down * 3, rightArm: 2.7, rightElbow: 0.2 };
@@ -2657,6 +2865,7 @@ function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Po
       rightFootLift: onBoardFootLift * (1 - off)
     };
   })();
+  const pose = t < stanceBeat ? (plan.launch === "run" ? runAndDrop(t) : pushOff(t)) : riding;
   return travel.direction === 1 ? pose : mirrorPose(pose);
 }
 
@@ -2684,8 +2893,8 @@ export function getTravelProps(plan: TravelPlan, distance: number): PropPoint[][
   }
 
   if (plan.mode === "skate" && plan.spot === "rail") {
-    const start = skateFraction(railOnBeat) * distance - 8;
-    const end = skateFraction(railOffBeat) * distance + 8;
+    const start = skateFraction(railOnBeat, plan) * distance - 8;
+    const end = skateFraction(railOffBeat, plan) * distance + 8;
     return [
       [{ d: start, y: railHeight, z: 0 }, { d: end, y: railHeight, z: 0 }],
       [{ d: start + 6, y: 0, z: 0 }, { d: start + 6, y: railHeight, z: 0 }],
@@ -2696,8 +2905,8 @@ export function getTravelProps(plan: TravelPlan, distance: number): PropPoint[][
   }
 
   if (plan.mode === "skate" && plan.spot === "kicker") {
-    const lip = skateFraction(kickerLaunchBeat) * distance;
-    const length = lip - skateFraction(kickerRideBeat) * distance;
+    const lip = skateFraction(kickerLaunchBeat, plan) * distance;
+    const length = lip - skateFraction(kickerRideBeat, plan) * distance;
     const height = length * 0.55;
     const surface = (z: number) =>
       Array.from({ length: 7 }, (_, step) => {
@@ -2785,19 +2994,45 @@ export function getDancePose(
   isIdle: boolean,
   travel?: Travel,
   profile: DanceProfile = defaultProfile,
-  room: 1 | -1 = 1
+  room: 1 | -1 = 1,
+  section?: SectionKind
 ) {
   const context = getContext(seed, beat, room);
   const base = groove(context);
   if (isIdle) return base;
 
+  const sectionMove = section ? getSectionMove(profile, section, context.phrase) : undefined;
   const move = travel
     ? getTravelPose(beat, travel, seed, undefined, profile)
-    : pickMove(seed, context.phrase, bpm, profile).pose(context);
+    : (sectionMove ?? pickMove(seed, context.phrase, bpm, profile)).pose(context);
   const envelope =
     smoothStep(context.phraseBeat / envelopeBeats) *
     smoothStep((phraseBeats - context.phraseBeat) / envelopeBeats);
   return blendPoses(base, move, envelope);
+}
+
+/**
+ * The song's structure picks the move where it matters: instrumental breaks, intros and outros
+ * use the style's section moves (a guitar solo, a drop, a breakdance), choruses its signature.
+ */
+function getSectionMove(profile: DanceProfile, section: SectionKind, phrase: number) {
+  const named = profile.sections[section];
+  if (named) return moves.find((move) => move.name === named);
+  if (section !== "chorus") return undefined;
+
+  if (profile.signature) return moves.find((move) => move.name === profile.signature);
+  const favourites = Object.entries(profile.weights)
+    .filter(([, weight]) => weight > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([name]) => name);
+  if (favourites.length === 0) return undefined;
+  return moves.find((move) => move.name === favourites[((phrase % favourites.length) + favourites.length) % favourites.length]);
+}
+
+/** Whether the song's structure takes over this phrase (so he stays put instead of travelling). */
+export function sectionTakesOver(profile: DanceProfile, section: SectionKind | undefined) {
+  return Boolean(section && section !== "verse" && section !== "chorus" && profile.sections[section]);
 }
 
 function wantsHeadphones(seed: string, phrase: number, bpm: number, travels: boolean, profile: DanceProfile) {

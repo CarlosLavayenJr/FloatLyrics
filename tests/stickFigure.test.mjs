@@ -13,8 +13,8 @@ import {
   trickNames
 } from "../.test-build/stickFigure.js";
 
-const skipPlan = { mode: "skip", spot: "plain", skipsPerBeat: 2, barMoves: 7 };
-const barsPlan = { mode: "bars", spot: "plain", skipsPerBeat: 0, barMoves: 7 };
+const skipPlan = { mode: "skip", spot: "plain", launch: "push", skipsPerBeat: 2, barMoves: 7 };
+const barsPlan = { mode: "bars", spot: "plain", launch: "push", skipsPerBeat: 0, barMoves: 7 };
 
 function assertFinitePath(path, label) {
   const numbers = path.match(/-?\d+(\.\d+)?|NaN|Infinity/g) ?? [];
@@ -188,4 +188,29 @@ test("activities draw their props and face the open side", () => {
   const shot = getMovePose("basketball", 3.7, "p", 1);
   assert.equal(shot.leftOnBall, 1);
   assert.equal(shot.rightOnBall, 1);
+});
+
+test("pushing: the push foot stays planted while the board rolls past it", () => {
+  for (const launch of ["push", "run"]) {
+    const plan = { mode: "skate", spot: "plain", launch, skipsPerBeat: 0, barMoves: 5 };
+    const travel = { direction: 1, distance: 400 };
+    let previous = null;
+    let checked = 0;
+    for (let beat = 1.5; beat < 3.0; beat += 0.01) {
+      const pose = getTravelPose(beat, travel, "p", plan);
+      const bodyX = getTravelFraction(beat, plan) * travel.distance;
+      // Facing the way he goes, so his own forward axis (z) runs along the ground.
+      const footX = bodyX + pose.leftFootZ * Math.sin(pose.yaw) + pose.leftFootX * Math.cos(pose.yaw);
+      const planted = pose.leftFootLift === 0 && pose.leftFootOnBoard === 0 && pose.airY === 0;
+      if (previous?.planted && planted && launch === "push") {
+        assert.ok(Math.abs(footX - previous.x) < 0.3, `push foot slid at beat ${beat.toFixed(2)}`);
+        checked += 1;
+      }
+      previous = { x: footX, planted };
+    }
+    if (launch === "push") assert.ok(checked > 30, "expected planted push frames");
+    // The board holds its line along the ground while he faces forward.
+    const facingForward = getTravelPose(2, travel, "p", plan);
+    assert.ok(Math.abs(facingForward.yaw + facingForward.boardYaw) < 1e-9);
+  }
 });

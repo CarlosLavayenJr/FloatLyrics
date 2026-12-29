@@ -9,7 +9,7 @@ const {
   improveThemeContrast,
   sanitizeThemeSettings,
   themePresets
-} = require("../.test-build/themes.js");
+} = require("../.test-build/lib/themes.js");
 
 test("falls back to Midnight for missing and corrupted theme settings", () => {
   assert.deepEqual(sanitizeThemeSettings(null), defaultTheme);

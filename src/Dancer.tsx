@@ -3,6 +3,7 @@ import { createAmbience, type AmbienceView } from "./ambience";
 import type { DanceProfile } from "./danceStyles";
 import { createPoseSpring } from "./poseSpring";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
+import { getSectionAt, type SectionKind, type SongSection } from "./lib/sections";
 import type { SpotifyPlayback } from "./lib/spotify";
 import {
   applyWind,
@@ -15,6 +16,7 @@ import {
   getTravelPlan,
   getTravelProps,
   projectPropPoint,
+  sectionTakesOver,
   phraseBeats,
   restPose,
   smoothStep
@@ -58,6 +60,7 @@ type DancerProps = {
   playbackUpdatedAt: number;
   syncAdjustmentMs: number;
   profile: DanceProfile;
+  sections: SongSection[];
   controlsRef: RefObject<HTMLElement | null>;
 };
 
@@ -72,6 +75,7 @@ export default function Dancer({
   playbackUpdatedAt,
   syncAdjustmentMs,
   profile,
+  sections,
   controlsRef
 }: DancerProps) {
   const stage = useRef<HTMLDivElement | null>(null);
@@ -83,8 +87,8 @@ export default function Dancer({
   const ambienceStrokes = useRef<SVGPathElement | null>(null);
   const ambienceFills = useRef<SVGPathElement | null>(null);
   const boilNoise = useRef<SVGFETurbulenceElement | null>(null);
-  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile });
-  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile };
+  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections });
+  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections };
 
   useEffect(() => {
     const stageElement = stage.current;
@@ -295,7 +299,14 @@ export default function Dancer({
       motion = { x, top, bottom: floorY, vx: velocityX };
     }
 
-    function renderStick(beat: number, bpm: number, seed: string, isIdle: boolean, deltaMs: number) {
+    function renderStick(
+      beat: number,
+      bpm: number,
+      seed: string,
+      isIdle: boolean,
+      deltaMs: number,
+      section: SectionKind | undefined
+    ) {
       if (!figure) return;
 
       const isSide = width / Math.max(1, height) >= sideLayoutAspect;
@@ -303,8 +314,12 @@ export default function Dancer({
       const scale = figureHeight / stickUnitHeight;
       const sideX = (at: -1 | 1) => (at === -1 ? 20 + 36 * scale : width - 36 - 36 * scale);
       const canTravel = isSide && !reducedMotion && !isIdle && sideX(1) - sideX(-1) > 40 * scale;
+      // A solo, drop, or other section move keeps him on the spot for that phrase.
+      const sectionHoldsHim = sectionTakesOver(live.current.profile, section);
       const isTravelPhrase = (phrase: number) =>
-        canTravel && ((phrase % travelEveryPhrases) + travelEveryPhrases) % travelEveryPhrases === travelEveryPhrases - 1;
+        canTravel &&
+        !(phrase === Math.floor(beat / phraseBeats) && sectionHoldsHim) &&
+        ((phrase % travelEveryPhrases) + travelEveryPhrases) % travelEveryPhrases === travelEveryPhrases - 1;
 
       const phrase = Math.floor(beat / phraseBeats);
       if (trip && trip.phrase !== phrase) {
@@ -334,7 +349,7 @@ export default function Dancer({
       const worn = headphones * phraseHeadphones.worn;
       const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
 
-      const target = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile, isSide && side === 1 ? -1 : 1), energy), wind);
+      const target = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile, isSide && side === 1 ? -1 : 1, section), energy), wind);
       const pose = reducedMotion ? target : poseSpring.update(target, deltaMs);
       const drawing = getStickDrawing(pose, worn, reach);
       figure.shadow.setAttribute("d", drawing.shadow);
@@ -407,7 +422,18 @@ export default function Dancer({
       const sway = Math.cos(Math.PI * beat);
       const seed = currentPlayback ? `${currentPlayback.title}|${currentPlayback.artist}` : "idle";
       if (kind === "mono") renderMono(beat, down, sway, deltaMs);
-      else renderStick(beat, currentGrid.bpm, seed, !isDancing, deltaMs);
+      else {
+        // The section a phrase belongs to is read a beat and a half in, so a solo that starts
+        // just after the phrase boundary still claims it.
+        const msPerBeat = 60000 / currentGrid.bpm;
+        const phraseStartMs = progressMs === null
+          ? null
+          : progressMs - (beat - Math.floor(beat / phraseBeats) * phraseBeats) * msPerBeat;
+        const section = phraseStartMs === null || live.current.sections.length === 0
+          ? undefined
+          : getSectionAt(live.current.sections, phraseStartMs + msPerBeat * 1.5);
+        renderStick(beat, currentGrid.bpm, seed, !isDancing, deltaMs, section);
+      }
     }
 
     const resizeObserver = new ResizeObserver(measure);

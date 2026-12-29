@@ -5,7 +5,7 @@ import {
   estimateTempoFromLyrics,
   foldTempo,
   getBeatPosition
-} from "../.test-build/beat.js";
+} from "../.test-build/lib/beat.js";
 
 function linesOnGrid(bpm, offsetMs, beatSteps) {
   const periodMs = 60000 / bpm;
