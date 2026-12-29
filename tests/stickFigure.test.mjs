@@ -223,3 +223,16 @@ test("drum solo: sat at the kit, sticks on the drums, through the whole phrase",
   }
   assert.ok(getMovePose("drum-solo", 7.1).crashHit > 0.8, "crash at the end of the phrase");
 });
+
+test("energy and mood scaling never move props, grips, or footwork", async () => {
+  const { scaleMotion } = await import("../.test-build/figure/core.js");
+  const { applyMood } = await import("../.test-build/figureLayers.js");
+  const fixed = ["ballX", "ballY", "ballZ", "leftGrip", "rightGrip", "leftGripX", "leftGripY", "rightGripY", "guitarShow", "fret",
+    "strum", "drumsShow", "airY", "shiftX", "boardLift", "boardPitch", "leftFootZ", "rightFootLift", "leftOnBall", "rightOnBall"];
+  for (const [name, beat] of [["electric-guitar", 1.3], ["basketball", 3.7], ["football", 2.5], ["drum-solo", 2.4], ["acoustic-guitar", 0.6]]) {
+    const pose = getMovePose(name, beat);
+    for (const changed of [scaleMotion(pose, 0.6), scaleMotion(pose, 1.2), applyMood(pose, -1), applyMood(pose, 1)]) {
+      for (const field of fixed) assert.equal(changed[field], pose[field], `${name}: ${field} moved`);
+    }
+  }
+});

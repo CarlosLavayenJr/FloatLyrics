@@ -2,6 +2,7 @@ import {
   blendPoses,
   getTrickPose,
   restPose,
+  scaleMotion,
   smoothStep,
   type Pose
 } from "./stickFigure";
@@ -133,18 +134,15 @@ export function getLineMood(line: string) {
 }
 
 /** Leans the pose sadder (negative mood) or more hyped (positive). */
+// Only the expressive motion changes, so props, grips, and footwork stay lined up.
 export function applyMood(pose: Pose, mood: number): Pose {
   if (Math.abs(mood) < 0.01) return pose;
   if (mood < 0) {
     const sad = -mood;
-    return {
-      ...blendPoses(pose, { ...restPose, hipX: pose.hipX * 0.4, airY: pose.airY * 0.3 }, sad * 0.35),
-      pitch: pose.pitch + 0.16 * sad,
-      headNod: pose.headNod + 0.45 * sad,
-      airY: pose.airY * (1 - 0.6 * sad)
-    };
+    const smaller = scaleMotion(pose, 1 - 0.35 * sad);
+    return { ...smaller, pitch: smaller.pitch + 0.16 * sad, headNod: smaller.headNod + 0.45 * sad };
   }
-  return { ...pose, airY: pose.airY * (1 + 0.4 * mood), hipDrop: pose.hipDrop * (1 + 0.3 * mood), headNod: pose.headNod * (1 + 0.3 * mood) };
+  return scaleMotion(pose, 1 + 0.3 * mood);
 }
 
 // ---------------------------------------------------------------------------

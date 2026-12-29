@@ -298,6 +298,35 @@ export function mirrorPose(pose: Pose): Pose {
   };
 }
 
+const expressiveFields: Array<keyof Pose> = ["hipX", "hipDrop", "lean", "pitch", "headTilt", "headNod"];
+const leftArmFields: Array<keyof Pose> = ["leftArm", "leftElbow", "leftSwing", "leftForeSwing"];
+const rightArmFields: Array<keyof Pose> = ["rightArm", "rightElbow", "rightSwing", "rightForeSwing"];
+
+/** Whether his hands are on something (a grip, the headphones, a guitar, drums, a ball). */
+export function handsBusy(pose: Pose) {
+  return {
+    left: pose.leftGrip > 0.01 || pose.leftHandOnCup > 0.01 || pose.leftOnBall > 0.01 || pose.guitarShow > 0.3 || pose.drumsShow > 0.5,
+    right: pose.rightGrip > 0.01 || pose.rightHandOnCup > 0.01 || pose.rightOnBall > 0.01 || (pose.guitarShow > 0.3 && pose.strumHold > 0.5) || pose.drumsShow > 0.5
+  };
+}
+
+/**
+ * Makes a move bigger or smaller (energy, chill vs chaotic, mood) without touching anything that
+ * has to line up with the world: props, grips, jumps, footwork, and hands that are holding on.
+ */
+export function scaleMotion(pose: Pose, amount: number): Pose {
+  if (Math.abs(amount - 1) < 1e-6) return pose;
+  const scaled = { ...pose };
+  const scale = (fields: Array<keyof Pose>) => {
+    for (const field of fields) scaled[field] = restPose[field] + (pose[field] - restPose[field]) * amount;
+  };
+  scale(expressiveFields);
+  const busy = handsBusy(pose);
+  if (!busy.left) scale(leftArmFields);
+  if (!busy.right) scale(rightArmFields);
+  return scaled;
+}
+
 // Hold a key pose for most of the beat, snapping into it just after the beat lands.
 export function stepThrough<T>(frames: T[], phraseBeat: number, snapBeats = 0.18) {
   const index = Math.floor(phraseBeat);

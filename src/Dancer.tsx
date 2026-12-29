@@ -31,10 +31,12 @@ import {
   getTravelFraction,
   getTravelPlan,
   getTravelProps,
-  projectPropPoint,
-  sectionTakesOver,
+  handsBusy,
   phraseBeats,
+  projectPropPoint,
   restPose,
+  scaleMotion,
+  sectionTakesOver,
   setUnlockedTricks,
   smoothStep
 } from "./stickFigure";
@@ -555,7 +557,7 @@ export default function Dancer({
           }
         : isIdle
         ? getRestingPose(pausedSeconds, now / 1000)
-        : blendPoses(restPose, getDancePose(seed, beat, bpm, false, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
+        : scaleMotion(getDancePose(seed, beat, bpm, false, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
 
       // Acting out the lyrics: mood always, gestures when the arms are free.
       if (current.gestures && !isIdle) {
@@ -572,6 +574,10 @@ export default function Dancer({
       if (drag) {
         if (!action || action.name !== "flail") startAction("flail", now);
       }
+      // Reactions he does on his own wait while his hands are busy with a guitar, a ball, drums...
+      const automatic = action && (action.name === "new-song" || action.name === "shrug" || action.name === "bow" || action.name === "yawn" || action.name === "wave");
+      const busy = handsBusy(target);
+      if (automatic && (busy.left || busy.right || target.boardShow > 0.5)) action = null;
       if (action) {
         const acted = getActionPose(action.name, (now - action.start) / 1000, target, room);
         if (acted) target = acted;
