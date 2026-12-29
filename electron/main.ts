@@ -16,6 +16,7 @@ import {
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import {
@@ -507,8 +508,9 @@ ipcMain.handle("spotify:get-system-playback", async (): Promise<SystemSpotifyPla
 });
 
 // CPU used by all of the app's processes, as a percentage of one core (like Activity Monitor).
+// Electron reports a share of all cores together, so scale it back up by the core count.
 ipcMain.handle("app:cpu", () =>
-  Math.round(app.getAppMetrics().reduce((total, metric) => total + metric.cpu.percentCPUUsage, 0))
+  Math.round(app.getAppMetrics().reduce((total, metric) => total + metric.cpu.percentCPUUsage, 0) * os.cpus().length)
 );
 
 ipcMain.handle("capture:mode", (_event, mode: unknown) => {
