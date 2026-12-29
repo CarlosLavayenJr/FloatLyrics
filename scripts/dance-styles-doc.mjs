@@ -12,6 +12,11 @@ const bundle = await build({
 const source = Buffer.from(bundle.outputFiles[0].text).toString("base64");
 const { genreStyles, easterEggs } = await import(`data:text/javascript;base64,${source}`);
 
+const weatherBundle = await build({ entryPoints: ["src/lyricWeather.ts"], bundle: true, format: "esm", platform: "node", write: false });
+const { lyricTriggers } = await import(
+  `data:text/javascript;base64,${Buffer.from(weatherBundle.outputFiles[0].text).toString("base64")}`
+);
+
 const moves = (weights = {}) =>
   Object.entries(weights)
     .sort((a, b) => b[1] - a[1])
@@ -50,7 +55,16 @@ const lines = [
   ...easterEggs.map((egg) =>
     `| ${egg.name} | ${pattern(egg.title)} | ${pattern(egg.artist)} | ${egg.signature ?? "—"} | ${moves(egg.moves) || "—"} | ${sections(egg.sections)} | ${travel(egg.travel)} |`
   ),
+  "",
+  "## Lyric weather",
+  "",
+  "From `src/lyricWeather.ts`: when the line being sung (or the next one) has one of these words,",
+  "the effect fades in and lingers about seven seconds.",
+  "",
+  "| Effect | Words |",
+  "| --- | --- |",
+  ...lyricTriggers.map((trigger) => `| ${trigger.effect} | ${pattern(trigger.words)} |`),
   ""
 ];
 writeFileSync("DANCE_STYLES.md", lines.join("\n"));
-console.log(`Wrote DANCE_STYLES.md (${genreStyles.length} styles, ${easterEggs.length} easter eggs)`);
+console.log(`Wrote DANCE_STYLES.md (${genreStyles.length} styles, ${easterEggs.length} easter eggs, ${lyricTriggers.length} lyric effects)`);

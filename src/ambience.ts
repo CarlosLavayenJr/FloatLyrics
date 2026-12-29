@@ -1,3 +1,5 @@
+import { createLyricWeather } from "./lyricWeather";
+
 // Random little things that happen around the dancer: gusts of wind, birds, a butterfly,
 // a paper plane, and music notes drifting off the headphones. Everything is drawn into two
 // SVG paths (strokes and fills) in stage pixels.
@@ -14,11 +16,17 @@ export type AmbienceView = {
   motion?: { x: number; top: number; bottom: number; vx: number } | null;
   /** Where the board meets a rail while grinding. */
   sparks?: { x: number; y: number } | null;
+  /** The words being sung right now; they can set the weather (see lyricWeather.ts). */
+  lyric?: string;
 };
 
 export type AmbienceFrame = {
   strokes: string;
   fills: string;
+  /** Drawn behind the dancer: things farther away. */
+  backStrokes: string;
+  /** Something worth watching, so he can turn his head to follow it. */
+  lookAt: number | null;
   /** Signed wind strength along the screen's x axis, -1..1. */
   wind: number;
 };
@@ -61,7 +69,19 @@ type PaperPlane = {
   loops: boolean;
 };
 
-type Event = Gust | Birds | Butterfly | PaperPlane;
+type Species = "dog" | "cat" | "pigeon" | "jogger" | "cyclist" | "skater";
+
+type Passer = {
+  kind: "passer";
+  species: Species;
+  start: number;
+  direction: 1 | -1;
+  /** Farther back: smaller, fainter, and behind the dancer. */
+  behind: boolean;
+  speed: number;
+};
+
+type Event = Gust | Birds | Butterfly | PaperPlane | Passer;
 
 type Note = { born: number; x: number; y: number; sway: number; beamed: boolean };
 type Streak = { born: number; x: number; y: number; direction: 1 | -1; length: number; drift: number };
@@ -91,7 +111,7 @@ const f = (value: number) => value.toFixed(1);
 
 function pickEvent(random: Random, now: number, view: AmbienceView): Event {
   // Wind mostly comes from his own movement now, so natural gusts are the rarest event.
-  const roll = random() * 9;
+  const roll = random() * 15;
   const direction: 1 | -1 = random() < 0.5 ? 1 : -1;
 
   if (roll < 1) {
@@ -134,7 +154,180 @@ function pickEvent(random: Random, now: number, view: AmbienceView): Event {
   if (roll < 8) {
     return { kind: "butterfly", start: now, fromLeft: random() < 0.5, perches: random() < 0.65, wander: random() * 10 };
   }
-  return { kind: "plane", start: now, direction, y: 30 + random() * Math.max(20, view.floorY * 0.35), loops: random() < 0.5 };
+  if (roll < 9) {
+    return { kind: "plane", start: now, direction, y: 30 + random() * Math.max(20, view.floorY * 0.35), loops: random() < 0.5 };
+  }
+
+  // Someone or something passing by, in front of him or farther back.
+  const species: Species = roll < 10.2 ? "dog" : roll < 11.2 ? "jogger" : roll < 12.2 ? "cyclist" : roll < 13.2 ? "cat" : roll < 14.1 ? "skater" : "pigeon";
+  const usuallyBehind = species === "jogger" || species === "cyclist" || species === "skater";
+  const speeds: Record<Species, number> = { dog: 0.2, jogger: 0.11, cyclist: 0.24, cat: 0.045, skater: 0.19, pigeon: 0.028 };
+  return {
+    kind: "passer",
+    species,
+    start: now,
+    direction,
+    behind: random() < (usuallyBehind ? 0.7 : 0.25),
+    speed: speeds[species] * between(random, [0.85, 1.15])
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Passers-by, drawn at ground level in stage pixels; `s` is pixels per body unit.
+
+function limb(from: { x: number; y: number }, angle: number, length: number, direction: 1 | -1) {
+  return { x: from.x + Math.sin(angle) * length * direction, y: from.y + Math.cos(angle) * length };
+}
+
+function pathOf(points: Array<{ x: number; y: number }>) {
+  return `M${points.map((point) => `${f(point.x)} ${f(point.y)}`).join(" L")}`;
+}
+
+function circlePath(x: number, y: number, radius: number) {
+  return `M${f(x + radius)} ${f(y)} A${f(radius)} ${f(radius)} 0 1 0 ${f(x - radius)} ${f(y)} A${f(radius)} ${f(radius)} 0 1 0 ${f(x + radius)} ${f(y)}`;
+}
+
+function drawRunner(x: number, ground: number, s: number, phase: number, direction: 1 | -1) {
+  const bob = Math.abs(Math.sin(phase)) * 3 * s;
+  const hip = { x, y: ground - 50 * s - bob };
+  const neck = { x: x + direction * 6 * s, y: hip.y - 38 * s };
+  const parts = [pathOf([hip, neck]), circlePath(neck.x + direction * 3 * s, neck.y - 13 * s, 9 * s)];
+  for (const side of [0, Math.PI]) {
+    const swing = Math.sin(phase + side);
+    const knee = limb(hip, swing * 0.7, 26 * s, direction);
+    const foot = limb(knee, swing * 0.7 - (0.4 + Math.max(0, Math.sin(phase + side + 1)) * 1.1), 26 * s, direction);
+    parts.push(pathOf([hip, knee, foot]));
+    const elbow = limb(neck, -swing * 0.8, 18 * s, direction);
+    const hand = limb(elbow, -swing * 0.8 + 1.4, 16 * s, direction);
+    parts.push(pathOf([neck, elbow, hand]));
+  }
+  return parts.join(" ");
+}
+
+function drawDog(x: number, ground: number, s: number, phase: number, direction: 1 | -1) {
+  const bob = Math.abs(Math.sin(phase)) * 2 * s;
+  const back = { x: x - direction * 14 * s, y: ground - 22 * s - bob };
+  const front = { x: x + direction * 12 * s, y: ground - 24 * s - bob };
+  const head = { x: x + direction * 20 * s, y: ground - 32 * s - bob };
+  const parts = [
+    pathOf([back, front, head]),
+    circlePath(head.x + direction * 2 * s, head.y - 2 * s, 5 * s),
+    pathOf([{ x: head.x + direction * 6 * s, y: head.y }, { x: head.x + direction * 10 * s, y: head.y + 1 * s }]),
+    pathOf([{ x: head.x, y: head.y - 5 * s }, { x: head.x - direction * 3 * s, y: head.y - 1 * s }]),
+    // Tail wagging.
+    pathOf([back, { x: back.x - direction * 7 * s, y: back.y - (8 + 4 * Math.sin(phase * 3)) * s }])
+  ];
+  for (const [hip, offset] of [[back, 0], [front, Math.PI]] as const) {
+    for (const side of [0, Math.PI]) {
+      const swing = Math.sin(phase + offset + side) * 0.6;
+      parts.push(pathOf([hip, limb(hip, swing, 11 * s, direction), limb(limb(hip, swing, 11 * s, direction), swing * 0.4, 10 * s, direction)]));
+    }
+  }
+  return parts.join(" ");
+}
+
+function drawCat(x: number, ground: number, s: number, phase: number, direction: 1 | -1) {
+  const back = { x: x - direction * 11 * s, y: ground - 16 * s };
+  const front = { x: x + direction * 9 * s, y: ground - 17 * s };
+  const head = { x: x + direction * 15 * s, y: ground - 22 * s };
+  const parts = [
+    `M${f(back.x)} ${f(back.y)} Q${f(x)} ${f(ground - 22 * s)} ${f(front.x)} ${f(front.y)}`,
+    circlePath(head.x, head.y, 4.5 * s),
+    pathOf([{ x: head.x - direction * 3 * s, y: head.y - 3 * s }, { x: head.x - direction * 2 * s, y: head.y - 8 * s }, { x: head.x, y: head.y - 4 * s }]),
+    pathOf([{ x: head.x + direction * 1 * s, y: head.y - 4 * s }, { x: head.x + direction * 3 * s, y: head.y - 8 * s }, { x: head.x + direction * 4 * s, y: head.y - 3 * s }]),
+    // Tail up and curling.
+    `M${f(back.x)} ${f(back.y)} Q${f(back.x - direction * 10 * s)} ${f(back.y - 6 * s)} ${f(back.x - direction * 7 * s)} ${f(back.y - (18 + 2 * Math.sin(phase)) * s)}`
+  ];
+  for (const [hip, offset] of [[back, 0], [front, Math.PI]] as const) {
+    for (const side of [0, Math.PI]) {
+      const swing = Math.sin(phase + offset + side) * 0.35;
+      parts.push(pathOf([hip, limb(hip, swing, 16 * s, direction)]));
+    }
+  }
+  return parts.join(" ");
+}
+
+function drawPigeon(x: number, ground: number, s: number, phase: number, direction: 1 | -1) {
+  // Head bobs with each step; every so often it stops to peck.
+  const peck = Math.max(0, Math.sin(phase * 0.23)) ** 8;
+  const bob = Math.sin(phase) * 2 * s;
+  const body = { x, y: ground - 8 * s };
+  const head = { x: x + direction * (6 + bob / s) * s, y: ground - (14 - 9 * peck) * s };
+  return [
+    `M${f(body.x - direction * 8 * s)} ${f(body.y - 1 * s)} Q${f(body.x)} ${f(body.y - 9 * s)} ${f(body.x + direction * 5 * s)} ${f(body.y - 3 * s)} Q${f(body.x)} ${f(body.y + 3 * s)} ${f(body.x - direction * 8 * s)} ${f(body.y - 1 * s)}`,
+    circlePath(head.x, head.y, 2.6 * s),
+    pathOf([{ x: head.x + direction * 2.5 * s, y: head.y }, { x: head.x + direction * 5 * s, y: head.y + 1 * s }]),
+    pathOf([body, { x: body.x + Math.sin(phase) * 2 * s, y: ground }]),
+    pathOf([body, { x: body.x - Math.sin(phase) * 2 * s, y: ground }])
+  ].join(" ");
+}
+
+function drawCyclist(x: number, ground: number, s: number, phase: number, direction: 1 | -1) {
+  const radius = 10 * s;
+  const rear = { x: x - direction * 16 * s, y: ground - radius };
+  const front = { x: x + direction * 16 * s, y: ground - radius };
+  const crank = { x, y: ground - radius };
+  const seat = { x: x - direction * 5 * s, y: ground - 30 * s };
+  const bars = { x: x + direction * 12 * s, y: ground - 33 * s };
+  const parts = [circlePath(rear.x, rear.y, radius), circlePath(front.x, front.y, radius), pathOf([rear, seat, crank, rear]), pathOf([seat, bars, front])];
+  for (const wheel of [rear, front]) {
+    for (let spoke = 0; spoke < 2; spoke += 1) {
+      const angle = phase * direction + (spoke * Math.PI) / 2;
+      parts.push(pathOf([
+        { x: wheel.x - Math.cos(angle) * radius, y: wheel.y - Math.sin(angle) * radius },
+        { x: wheel.x + Math.cos(angle) * radius, y: wheel.y + Math.sin(angle) * radius }
+      ]));
+    }
+  }
+  // Rider pedalling.
+  const shoulder = { x: x + direction * 6 * s, y: seat.y - 30 * s };
+  parts.push(pathOf([seat, shoulder]), circlePath(shoulder.x + direction * 4 * s, shoulder.y - 11 * s, 7.5 * s), pathOf([shoulder, bars]));
+  for (const side of [0, Math.PI]) {
+    const pedal = { x: crank.x + Math.cos(phase + side) * 6 * s, y: crank.y + Math.sin(phase + side) * 6 * s };
+    const knee = { x: (seat.x + pedal.x) / 2 + direction * 8 * s, y: (seat.y + pedal.y) / 2 - 4 * s };
+    parts.push(pathOf([seat, knee, pedal]));
+  }
+  return parts.join(" ");
+}
+
+function drawSkater(x: number, ground: number, s: number, phase: number, direction: 1 | -1) {
+  const sway = Math.sin(phase * 0.3) * 0.08;
+  const hip = { x, y: ground - 48 * s };
+  const neck = { x: x + Math.sin(sway) * 38 * s, y: hip.y - 36 * s };
+  return [
+    pathOf([{ x: x - 18 * s, y: ground - 5 * s }, { x: x + 18 * s, y: ground - 5 * s }]),
+    circlePath(x - 11 * s, ground - 2 * s, 2.2 * s),
+    circlePath(x + 11 * s, ground - 2 * s, 2.2 * s),
+    pathOf([{ x: x - 9 * s, y: ground - 6 * s }, { x: x - 4 * s, y: hip.y + 20 * s }, hip, { x: x + 4 * s, y: hip.y + 20 * s }, { x: x + 10 * s, y: ground - 6 * s }]),
+    pathOf([hip, neck]),
+    circlePath(neck.x, neck.y - 12 * s, 9 * s),
+    pathOf([{ x: neck.x - 22 * s, y: neck.y + 8 * s }, neck, { x: neck.x + 22 * s, y: neck.y + 6 * s }])
+  ].join(" ");
+}
+
+const passerDrawers: Record<Species, typeof drawRunner> = {
+  dog: drawDog,
+  cat: drawCat,
+  pigeon: drawPigeon,
+  jogger: drawRunner,
+  cyclist: drawCyclist,
+  skater: drawSkater
+};
+
+function getPasserX(event: Passer, now: number, view: AmbienceView) {
+  const travelled = (now - event.start) * event.speed;
+  return event.direction === 1 ? -60 + travelled : view.width + 60 - travelled;
+}
+
+function drawPasser(event: Passer, now: number, view: AmbienceView, out: { strokes: string[]; back: string[] }) {
+  const unit = view.head?.scale ?? 1.4;
+  const scale = unit * (event.behind ? 0.55 : 0.9);
+  const ground = event.behind ? view.floorY - 18 : view.floorY + 2;
+  const x = getPasserX(event, now, view);
+  const stepRate = { dog: 0.02, cat: 0.008, pigeon: 0.012, jogger: 0.011, cyclist: 0.012, skater: 0.01 }[event.species];
+  const drawing = passerDrawers[event.species](x, ground, scale, (now - event.start) * stepRate, event.direction);
+  (event.behind ? out.back : out.strokes).push(drawing);
+  return x;
 }
 
 function wavyLine(x: number, y: number, length: number, direction: 1 | -1, time: number, curl: boolean) {
@@ -326,6 +519,7 @@ function drawNote(note: Note, now: number, out: { strokes: string[]; fills: stri
 }
 
 export function createAmbience(random: Random = Math.random) {
+  const weather = createLyricWeather(random);
   let event: Event | null = null;
   let nextEventAt: number | null = null;
   let nextNoteAt = 0;
@@ -345,6 +539,8 @@ export function createAmbience(random: Random = Math.random) {
         return butterflyDone(current, now);
       case "plane":
         return planeDone(current, now, view);
+      case "passer":
+        return (now - current.start) * current.speed > view.width + 140;
     }
   }
 
@@ -357,7 +553,8 @@ export function createAmbience(random: Random = Math.random) {
         nextEventAt = now + between(random, eventGap);
       }
 
-      const out = { strokes: [] as string[], fills: [] as string[] };
+      const out = { strokes: [] as string[], fills: [] as string[], back: [] as string[] };
+      let lookAt: number | null = null;
       let wind = 0;
       if (event?.kind === "gust") {
         drawGust(event, now, view, out);
@@ -368,6 +565,9 @@ export function createAmbience(random: Random = Math.random) {
         drawButterfly(event, now, view, out);
       } else if (event?.kind === "plane") {
         drawPlane(event, now, view, out);
+      } else if (event?.kind === "passer") {
+        const x = drawPasser(event, now, view, out);
+        if (x > -20 && x < view.width + 20) lookAt = x;
       }
 
       if (view.notesFromHeadphones && view.head && now >= nextNoteAt && notes.length < 4) {
@@ -434,7 +634,20 @@ export function createAmbience(random: Random = Math.random) {
         out.strokes.push(`M${f(x)} ${f(y)} L${f(x - spark.vx * 28)} ${f(y - (spark.vy + 0.0008 * age) * 28)}`);
       }
 
-      return { strokes: out.strokes.join(" "), fills: out.fills.join(" "), wind };
+      const scene = weather.update(now, {
+        width: view.width,
+        height: view.height,
+        floorY: view.floorY,
+        head: view.head,
+        lyric: view.lyric ?? "",
+        wind
+      });
+      out.strokes.push(scene.strokes);
+      out.fills.push(scene.fills);
+      out.back.push(scene.back);
+      wind = Math.max(-1, Math.min(1, wind + scene.wind));
+
+      return { strokes: out.strokes.join(" "), fills: out.fills.join(" "), backStrokes: out.back.join(" "), lookAt, wind };
     }
   };
 }

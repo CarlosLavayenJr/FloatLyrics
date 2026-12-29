@@ -98,6 +98,9 @@ export type Pose = {
   /** A skipping rope; one full turn per unit of ropePhase. */
   ropeShow: number;
   ropePhase: number;
+  /** Cartoon stars circling his head after a fall. */
+  dizzy: number;
+  dizzySpin: number;
 };
 
 export type Travel = {
@@ -207,7 +210,9 @@ export const restPose: Pose = {
   hoopY: 0,
   hoopSwish: 0,
   ropeShow: 0,
-  ropePhase: 0
+  ropePhase: 0,
+  dizzy: 0,
+  dizzySpin: 0
 };
 
 function clamp01(value: number) {
@@ -1776,47 +1781,73 @@ const moves: Move[] = [
     weight: 1,
     slowOk: true,
     pose: ({ beat, phraseBeat, room }) => {
-      // Up on the toes, guard up, light footwork, throwing a combo on the beat.
+      // Side-on stance, up on the toes, hands aimed at real points in front of him so the guard
+      // sits at the chin and every punch extends forwards.
       const bounce = Math.abs(Math.sin(2 * Math.PI * beat));
       const shuffle = Math.sin((Math.PI * beat) / 2) * 5;
-      const guard: Pose = {
+      const step = Math.floor(phraseBeat);
+      const within = phraseBeat - step;
+      // Snap out fast, come back a little slower.
+      const strike = smoothStep(within / 0.14) * (1 - smoothStep((within - 0.24) / 0.36));
+      const combo = ["jab", "jab", "cross", "bob", "hook", "uppercut", "cross", "step"][step % 8];
+      const leadGuard = vec(-4, 99, 13);
+      const rearGuard = vec(5, 97, 9);
+      let lead = leadGuard;
+      let rear = rearGuard;
+      let yaw = 1.0;
+      let hipDrop = 7;
+      let lean = 0;
+      let pitch = 0.08;
+      let extraAir = 0;
+      let slide = 0;
+      if (combo === "jab") lead = mixVec(leadGuard, vec(-2, 96, 35), strike);
+      if (combo === "cross") {
+        rear = mixVec(rearGuard, vec(1, 96, 36), strike);
+        yaw = lerp(1.0, 0.55, strike);
+      }
+      if (combo === "hook") {
+        rear = mixVec(rearGuard, vec(-6, 97, 24), strike);
+        yaw = lerp(1.0, 0.35, strike);
+      }
+      if (combo === "uppercut") {
+        const load = Math.sin(Math.PI * clamp01(within / 0.3));
+        rear = mixVec(mixVec(rearGuard, vec(5, 80, 14), load), vec(2, 108, 20), strike);
+        hipDrop = 7 + 6 * load;
+      }
+      if (combo === "bob") {
+        const dip = Math.sin(Math.PI * within);
+        hipDrop = 7 + 13 * dip;
+        lean = 0.25 * Math.sin(2 * Math.PI * within);
+        pitch = 0.08 + 0.2 * dip;
+      }
+      if (combo === "step") {
+        slide = -8 * Math.sin(Math.PI * within);
+        extraAir = Math.sin(Math.PI * within) * 5;
+      }
+      const pose: Pose = {
         ...restPose,
-        yaw: 1.0,
-        hipDrop: 7,
-        airY: bounce * 3,
-        shiftX: shuffle,
+        yaw,
+        hipDrop,
+        lean,
+        pitch,
+        airY: bounce * 3 + extraAir,
+        shiftX: shuffle + slide,
         leftFootX: -7,
         rightFootX: 9,
         leftFootZ: 7,
         rightFootZ: -6,
         leftFootLift: bounce * 2,
-        rightFootLift: (1 - bounce) * 2,
-        leftArm: 0.6,
-        rightArm: 0.6,
-        leftElbow: 2.3,
-        rightElbow: 2.3,
-        leftSwing: 0.5,
-        rightSwing: 0.4,
-        headNod: 0.3,
-        pitch: 0.08
+        rightFootLift: (1 - bounce) * 2 + (combo === "cross" ? strike * 3 : 0),
+        leftGripX: lead.x,
+        leftGripY: lead.y,
+        leftGripZ: lead.z,
+        leftGrip: 1,
+        rightGripX: rear.x,
+        rightGripY: rear.y,
+        rightGripZ: rear.z,
+        rightGrip: 1,
+        headNod: 0.3
       };
-      const step = Math.floor(phraseBeat);
-      const within = phraseBeat - step;
-      // Snap out fast, come back a little slower.
-      const strike = smoothStep(within / 0.15) * (1 - smoothStep((within - 0.25) / 0.35));
-      const combo = ["jab", "jab", "cross", "bob", "hook", "uppercut", "cross", "step"][step % 8];
-      let pose = guard;
-      if (combo === "jab") pose = { ...guard, leftSwing: lerp(0.5, 1.45, strike), leftElbow: lerp(2.3, 0.15, strike), leftArm: lerp(0.6, 0.3, strike) };
-      if (combo === "cross") {
-        pose = { ...guard, yaw: lerp(1.0, 0.45, strike), rightSwing: lerp(0.4, 1.45, strike), rightElbow: lerp(2.3, 0.15, strike), rightArm: lerp(0.6, 0.3, strike), rightFootLift: strike * 3 };
-      }
-      if (combo === "hook") pose = { ...guard, yaw: lerp(1.0, 0.3, strike), rightArm: lerp(0.6, 1.5, strike), rightElbow: lerp(2.3, 1.5, strike), rightSwing: lerp(0.4, 0.9, strike) };
-      if (combo === "uppercut") pose = { ...guard, hipDrop: 7 + 6 * (1 - strike), rightSwing: lerp(0.1, 1.0, strike), rightArm: lerp(0.3, 0.6, strike), rightElbow: lerp(1.6, 2.6, strike) };
-      if (combo === "bob") {
-        const dip = Math.sin(Math.PI * within);
-        pose = { ...guard, hipDrop: 7 + 12 * dip, lean: 0.25 * Math.sin(2 * Math.PI * within), pitch: 0.2 * dip };
-      }
-      if (combo === "step") pose = { ...guard, shiftX: shuffle - 8 * Math.sin(Math.PI * within), airY: Math.sin(Math.PI * within) * 5 };
       return room === 1 ? pose : mirrorPose(pose);
     }
   },
@@ -2044,35 +2075,136 @@ const moves: Move[] = [
     }
   },
   {
+    name: "banana-slip",
+    weight: 1,
+    slowOk: true,
+    pose: ({ beat, phraseBeat: t, down, room }) => {
+      // A peel lies on the floor. He strolls over, steps on it, feet fly out, lands flat on his
+      // back seeing stars, gets up rubbing his head, glares at it, and walks back.
+      const peelAt = 26;
+      const walkOut = smoothStep((t - 1.2) / 1.4);
+      const yaw = (Math.PI / 2) * smoothStep((t - 0.9) / 0.4) * (1 - smoothStep((t - 7.0) / 0.5));
+      const stepping = t > 1.2 && t < 2.6 ? Math.sin(Math.PI * 2 * beat) : 0;
+      const base: Pose = {
+        ...restPose,
+        ballShow: t < 7.4 ? 1 : 0,
+        ballKind: 4,
+        ballFrame: 1,
+        ballX: peelAt,
+        ballY: 0.5,
+        ballZ: 4,
+        yaw,
+        shiftX: (peelAt - 4) * walkOut,
+        hipDrop: down * 2,
+        leftFootZ: stepping * 7,
+        rightFootZ: -stepping * 7,
+        leftFootLift: Math.max(0, stepping) * 5,
+        rightFootLift: Math.max(0, -stepping) * 5,
+        leftSwing: -stepping * 0.4,
+        rightSwing: stepping * 0.4,
+        headNod: 0.15
+      };
+      let pose = base;
+      if (t >= 2.6 && t < 3.1) {
+        // Whoops: feet shoot forward, arms fly up, over he goes.
+        const slip = smoothStep((t - 2.6) / 0.5);
+        pose = {
+          ...base,
+          tilt: -1.45 * slip,
+          airY: Math.sin(Math.PI * slip) * 8,
+          leftFootZ: 22 * slip,
+          rightFootZ: 18 * slip,
+          leftFootLift: 22 * Math.sin(Math.PI * slip),
+          rightFootLift: 16 * Math.sin(Math.PI * slip),
+          leftArm: 2.6 * slip,
+          rightArm: 2.4 * slip,
+          leftSwing: -0.8 * slip,
+          rightSwing: -0.5 * slip,
+          headNod: -0.5 * slip,
+          ballX: peelAt - 30 * slip,
+          ballSpin: slip * 6
+        };
+      } else if (t >= 3.1 && t < 5.4) {
+        // Flat on his back, seeing stars, then up via a crouch with a hand on his head.
+        const getUp = smoothStep((t - 4.2) / 1.1);
+        const rub = smoothStep((t - 4.4) / 0.3);
+        pose = {
+          ...base,
+          tilt: -1.45 * (1 - getUp),
+          hipDrop: 22 * Math.sin(Math.PI * getUp),
+          leftFootZ: 10 * (1 - getUp),
+          rightFootZ: 6 * (1 - getUp),
+          leftFootLift: 6 * (1 - getUp),
+          rightFootLift: 10 * (1 - getUp),
+          leftArm: lerp(1.2, 0.3, getUp),
+          rightArm: rub > 0 ? 2.4 : 1.4,
+          rightElbow: rub > 0 ? 1.9 : 0.2,
+          headNod: lerp(0.2, 0.4, getUp),
+          headTilt: Math.sin(t * 7) * 0.15 * (1 - getUp),
+          dizzy: 1 - smoothStep((t - 4.9) / 0.5),
+          dizzySpin: t * 4,
+          ballX: peelAt - 30
+        };
+      } else if (t >= 5.4) {
+        // Glare at the peel and shake a fist, then walk back.
+        const glare = smoothStep((t - 5.4) / 0.3) * (1 - smoothStep((t - 6.4) / 0.3));
+        const back = smoothStep((t - 6.3) / 1.2);
+        const walking = t > 6.3 && t < 7.5 ? Math.sin(Math.PI * 2 * beat) : 0;
+        pose = {
+          ...base,
+          shiftX: (peelAt - 4) * (1 - back),
+          headYaw: -1.0 * glare,
+          headNod: 0.4 * glare,
+          rightArm: lerp(0.25, 2.1, glare),
+          rightElbow: lerp(0.3, 1.2 + 0.4 * Math.sin(t * 20), glare),
+          leftFootZ: walking * 7,
+          rightFootZ: -walking * 7,
+          leftFootLift: Math.max(0, walking) * 5,
+          rightFootLift: Math.max(0, -walking) * 5,
+          ballX: peelAt - 30
+        };
+      }
+      return room === 1 ? pose : mirrorPose(pose);
+    }
+  },
+  {
     name: "jump-rope",
     weight: 1,
     slowOk: true,
     pose: ({ beat, phraseBeat }) => {
-      // One turn per beat, double-unders in the middle of the phrase.
+      // The rope slaps the floor on the beat; quick small bounces on the balls of the feet,
+      // hands at the hips turning it with little wrist circles. Double-unders mid-phrase.
       const doubles = phraseBeat >= 4 && phraseBeat < 6;
-      const turns = doubles ? beat * 2 : beat;
-      const underFeet = Math.max(0, -Math.cos(2 * Math.PI * (doubles ? beat : turns)));
+      const turns = doubles ? beat * 2 + 0.5 : beat + 0.5;
+      const angle = 2 * Math.PI * turns;
+      const hop = Math.max(0, Math.cos(2 * Math.PI * beat)) ** 1.5;
+      const land = Math.max(0, -Math.cos(2 * Math.PI * beat));
+      const wrist = (side: -1 | 1) => vec(side * 18, 54 + 2.5 * Math.cos(angle), 7 + 2.5 * Math.sin(angle));
+      const left = wrist(-1);
+      const right = wrist(1);
       return {
         ...restPose,
         ropeShow: 1,
         ropePhase: turns,
-        airY: underFeet ** 2 * (doubles ? 18 : 10),
-        hipDrop: (1 - underFeet) * 4,
+        yaw: 0.4,
+        airY: hop * (doubles ? 13 : 6),
+        hipDrop: 2 + land * 4,
         leftFootX: -5,
         rightFootX: 5,
-        leftFootLift: underFeet * 3,
-        rightFootLift: underFeet * 3,
-        leftArm: 0.55,
-        rightArm: 0.55,
-        leftElbow: 0.6,
-        rightElbow: 0.6,
-        leftSwing: 0.3 + 0.1 * Math.sin(2 * Math.PI * turns),
-        rightSwing: 0.3 + 0.1 * Math.sin(2 * Math.PI * turns),
-        headNod: 0.2
+        leftFootLift: hop * 2,
+        rightFootLift: hop * 2,
+        leftGripX: left.x,
+        leftGripY: left.y,
+        leftGripZ: left.z,
+        leftGrip: 1,
+        rightGripX: right.x,
+        rightGripY: right.y,
+        rightGripZ: right.z,
+        rightGrip: 1,
+        headNod: 0.15
       };
     }
   },
-  // ---- Song sections (instrumental breaks found in the lyrics) ----
   {
     name: "guitar-solo",
     weight: 0,
@@ -3258,9 +3390,34 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   });
   const flat = (point: { x: number; y: number }) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
   if (pose.ropeShow >= 0.5) {
+    // The rope's loop turns around his middle: over the head at the top, slapping the floor at
+    // the bottom. It bellies out round between the hands, with a little lag at the tips.
     const turn = 2 * Math.PI * pose.ropePhase;
-    const swing = vec(0, 85 + 135 * Math.cos(turn), 60 * Math.sin(turn));
-    thin.push(`M${format(left.hand)} Q${format(swing)} ${format(right.hand)}`);
+    const radius = 66;
+    const middle = 63 + pose.airY * 0.3;
+    const far = vec(0, middle + radius * Math.cos(turn), radius * Math.sin(turn));
+    const rope = Array.from({ length: 15 }, (_, step) => {
+      const along = step / 14;
+      const reach = Math.sin(Math.PI * along) ** 0.4;
+      const between = mixVec(left.hand, right.hand, along);
+      const point = mixVec(between, vec(between.x, far.y, far.z), reach);
+      return vec(point.x, Math.max(0, point.y), point.z);
+    });
+    thin.push(line(rope));
+  }
+  if (pose.dizzy > 0.05) {
+    // Cartoon stars orbiting above his head.
+    const orbit = project(plus(head, vec(0, radius + 4, 0)));
+    for (let star = 0; star < 3; star += 1) {
+      const angle = pose.dizzySpin + (Math.PI * 2 * star) / 3;
+      const cx = orbit.x + Math.cos(angle) * 15;
+      const cy = orbit.y + Math.sin(angle) * 4;
+      const size = 3 * pose.dizzy;
+      thin.push(
+        `M${(cx - size).toFixed(1)} ${cy.toFixed(1)} L${(cx + size).toFixed(1)} ${cy.toFixed(1)} ` +
+        `M${cx.toFixed(1)} ${(cy - size).toFixed(1)} L${cx.toFixed(1)} ${(cy + size).toFixed(1)}`
+      );
+    }
   }
   if (pose.ballShow >= 0.5) {
     thin.push(drawBall(
@@ -3323,6 +3480,15 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
 // Balls in screen space around their projected centre.
 function drawBall(center: { x: number; y: number }, kind: number, spin: number) {
   const at = (x: number, y: number) => `${(center.x + x).toFixed(1)} ${(center.y + y).toFixed(1)}`;
+  if (kind === 4) {
+    // Banana peel lying open on the floor: three floppy lobes and a stalk.
+    const cos = Math.cos(spin);
+    const sin = Math.sin(spin) * 0.35;
+    const point = (u: number, v: number) => at(u * cos - v * sin, u * sin * 0.6 + v);
+    return `M${point(0, -1)} Q${point(-5, -2)} ${point(-8, 0.8)} M${point(0, -1)} Q${point(5, -2)} ${point(8, 0.6)} ` +
+      `M${point(0, -1)} Q${point(1, 0)} ${point(3, 2)} M${point(0, -1)} L${point(-1, -3.5)} ` +
+      `M${point(-8, 0.8)} Q${point(-3, 1.5)} ${point(0, 0.5)} Q${point(4, 1.5)} ${point(8, 0.6)}`;
+  }
   if (kind === 2) {
     // Football: a pointed oval along its flight, with laces.
     const cos = Math.cos(-spin);

@@ -943,6 +943,7 @@ function App() {
           syncAdjustmentMs={lyricSyncAdjustmentMs}
           profile={danceProfile}
           sections={songSections}
+          lyric={hasSyncedLyrics ? `${lyrics[currentLine]?.text ?? ""} ${lyrics[currentLine + 1]?.text ?? ""}` : ""}
           controlsRef={controlsPanel}
         />
         <div className="top-bar">

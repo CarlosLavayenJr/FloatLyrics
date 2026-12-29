@@ -61,6 +61,8 @@ type DancerProps = {
   syncAdjustmentMs: number;
   profile: DanceProfile;
   sections: SongSection[];
+  /** The lyric being sung, for lyric-driven weather. */
+  lyric: string;
   controlsRef: RefObject<HTMLElement | null>;
 };
 
@@ -76,6 +78,7 @@ export default function Dancer({
   syncAdjustmentMs,
   profile,
   sections,
+  lyric,
   controlsRef
 }: DancerProps) {
   const stage = useRef<HTMLDivElement | null>(null);
@@ -86,9 +89,11 @@ export default function Dancer({
   const ambienceSvg = useRef<SVGSVGElement | null>(null);
   const ambienceStrokes = useRef<SVGPathElement | null>(null);
   const ambienceFills = useRef<SVGPathElement | null>(null);
+  const ambienceBackSvg = useRef<SVGSVGElement | null>(null);
+  const ambienceBackStrokes = useRef<SVGPathElement | null>(null);
   const boilNoise = useRef<SVGFETurbulenceElement | null>(null);
-  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections });
-  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections };
+  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections, lyric });
+  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections, lyric };
 
   useEffect(() => {
     const stageElement = stage.current;
@@ -99,6 +104,8 @@ export default function Dancer({
     const ambienceLayer = ambienceSvg.current;
     const ambienceStrokePath = ambienceStrokes.current;
     const ambienceFillPath = ambienceFills.current;
+    const ambienceBackLayer = ambienceBackSvg.current;
+    const ambienceBackPath = ambienceBackStrokes.current;
 
     const reducedMotion = prefersReducedMotion();
     let width = 0;
@@ -128,6 +135,7 @@ export default function Dancer({
     let sparks: AmbienceView["sparks"] = null;
     let lastFigureX: number | null = null;
     let velocityX = 0;
+    let lookAt: number | null = null;
 
     function measure() {
       width = measuredStage.clientWidth;
@@ -139,6 +147,7 @@ export default function Dancer({
         : height - 8;
       if (kind === "stick") buildStickFigure();
       ambienceLayer?.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
+      ambienceBackLayer?.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
     }
 
     function buildStickFigure() {
@@ -350,6 +359,12 @@ export default function Dancer({
       const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
 
       const target = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile, isSide && side === 1 ? -1 : 1, section), energy), wind);
+      // Something going by catches his eye: the head turns to follow it.
+      if (lookAt !== null) {
+        const towards = Math.max(-1, Math.min(1, (lookAt - x) / (140 * scale))) * 1.1;
+        const relative = Math.max(-1.3, Math.min(1.3, towards - target.yaw));
+        target.headYaw += (relative - target.headYaw) * 0.75;
+      }
       const pose = reducedMotion ? target : poseSpring.update(target, deltaMs);
       const drawing = getStickDrawing(pose, worn, reach);
       figure.shadow.setAttribute("d", drawing.shadow);
@@ -411,11 +426,23 @@ export default function Dancer({
 
       // Ambient events use last frame's head position; their wind pushes this frame's pose.
       if (!reducedMotion && ambienceStrokePath && ambienceFillPath && ambienceLayer) {
-        const scene = ambience.update(now, { width, height, floorY, head, notesFromHeadphones, motion, sparks });
+        const scene = ambience.update(now, {
+          width,
+          height,
+          floorY,
+          head,
+          notesFromHeadphones,
+          motion,
+          sparks,
+          lyric: live.current.playback?.is_playing ? live.current.lyric : ""
+        });
         wind = scene.wind;
         ambienceStrokePath.setAttribute("d", scene.strokes);
         ambienceFillPath.setAttribute("d", scene.fills);
         ambienceLayer.style.opacity = String(layerOpacity);
+        ambienceBackPath?.setAttribute("d", scene.backStrokes);
+        if (ambienceBackLayer) ambienceBackLayer.style.opacity = String(layerOpacity * 0.55);
+        lookAt = scene.lookAt;
       }
 
       const down = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
@@ -458,6 +485,9 @@ export default function Dancer({
           <feTurbulence ref={boilNoise} type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="1" result="noise" />
           <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
         </filter>
+      </svg>
+      <svg className="ambience-stage ambience-back" ref={ambienceBackSvg} focusable="false">
+        <path ref={ambienceBackStrokes} />
       </svg>
       {kind === "mono" ? (
         <div className="mono-rig" ref={monoRig}>

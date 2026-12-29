@@ -119,3 +119,25 @@ easter egg's signature or the style's favourite moves.
 | AC/DC | — | `ac\/?dc` | — | electric-guitar ×8, headbang ×4 | — | — |
 | Skrillex | — | `skrillex\|deadmau5\|calvin harris\|avicii\|david guetta\|martin garrix\|fred again\|swedish house mafia` | — | dj-scratch ×6, fist-pump ×4, shuffle ×3 | — | — |
 | Tony Hawk soundtrack | — | `goldfinger\|rage against the machine\|the dead kennedys\|suicidal tendencies\|millencolin\|bad religion` | — | skate ×6 | — | skate ×6 |
+
+## Lyric weather
+
+From `src/lyricWeather.ts`: when the line being sung (or the next one) has one of these words,
+the effect fades in and lingers about seven seconds.
+
+| Effect | Words |
+| --- | --- |
+| storm | `\b(storms?\|stormy\|thunder\|lightning\|hurricane\|tornado)\b` |
+| rain | `\b(rain\|raining\|rainy\|rains\|rained\|drizzle\|showers?\|downpour\|umbrella)\b` |
+| snow | `\b(snow\|snowing\|snowflakes?\|blizzard\|winter\|frozen\|freezing)\b` |
+| hearts | `\b(love\|lovin'?\|heart\|hearts\|kiss\|kisses\|valentine)\b` |
+| money | `\b(money\|cash\|dollars?\|bills\|racks\|bands\|millionaire\|paid\|benjamins)\b` |
+| stars | `\b(stars?\|starlight\|starry\|galaxy\|constellations?\|shooting star)\b` |
+| sun | `\b(sun\|sunshine\|sunny\|sunlight\|sunrise\|sunset\|summertime)\b` |
+| moon | `\b(moon\|moonlight\|moonlit\|full moon)\b` |
+| fire | `\b(fire\|fires\|burn\|burning\|burns\|flames?\|blaze\|blazing\|inferno)\b` |
+| petals | `\b(flowers?\|roses?\|petals?\|bloom\|blooming\|blossoms?\|daisy\|daisies\|tulips?)\b` |
+| bubbles | `\b(bubbles?\|bubbly\|champagne)\b` |
+| balloons | `\b(balloons?\|float away\|up up and away)\b` |
+| waves | `\b(ocean\|oceans\|sea\|waves\|tide\|beach\|shore\|surf\|surfing)\b` |
+| sparkle | `\b(diamonds?\|sparkle\|sparkling\|shine\|shining\|shiny\|glitter\|gold\|golden)\b` |
