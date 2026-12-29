@@ -28,7 +28,7 @@ import {
   getWindowsSpotifyVolume,
   setWindowsSpotifyVolume
 } from "./windowsSpotify.js";
-import { getTrackTempo, type TrackTempoQuery } from "./tempo.js";
+import { getTrackInfo, type TrackInfo, type TrackTempoQuery } from "./tempo.js";
 
 let mainWindow: BrowserWindow | null = null;
 let spotifyAuthWindow: BrowserWindow | null = null;
@@ -462,14 +462,14 @@ ipcMain.handle("spotify:get-system-playback", async (): Promise<SystemSpotifyPla
   }
 });
 
-ipcMain.handle("music:get-track-tempo", async (_event, query: unknown): Promise<number | null> => {
+ipcMain.handle("music:get-track-info", async (_event, query: unknown): Promise<TrackInfo | null> => {
   if (!query || typeof query !== "object") return null;
   const { title, artist, durationMs } = query as Partial<TrackTempoQuery>;
   if (typeof title !== "string" || typeof artist !== "string" || typeof durationMs !== "number") {
     return null;
   }
 
-  return getTrackTempo({ title, artist, durationMs });
+  return getTrackInfo({ title, artist, durationMs });
 });
 
 ipcMain.handle("spotify:open-auth-window", (_event, authUrl: string) => {

@@ -223,6 +223,10 @@ input[type="range"]:disabled {
   stroke: none;
 }
 
+.stick-stage .stick-props {
+  stroke-width: 3.2;
+}
+
 .stick-stage .stick-shadow {
   fill: var(--theme-text);
   fill-opacity: 0.22;

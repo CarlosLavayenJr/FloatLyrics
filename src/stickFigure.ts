@@ -1,3 +1,5 @@
+import type { DanceProfile } from "./danceStyles";
+
 // Procedural 2.5D stick-figure dancer.
 // Body frame: x to the figure's right (screen right when facing the camera), y up, z towards the camera.
 // Feet stand on y = 0 and the head sits near y = 118. A slightly raised camera gives the 2.5D look.
@@ -43,6 +45,19 @@ export type Pose = {
   boardPitch: number;
   /** Spin around the vertical axis (shove-its), radians. */
   boardYaw: number;
+  /** Hand targets in the body frame (monkey bars), with how strongly each hand holds on. */
+  leftGripX: number;
+  leftGripY: number;
+  leftGripZ: number;
+  leftGrip: number;
+  rightGripX: number;
+  rightGripY: number;
+  rightGripZ: number;
+  rightGrip: number;
+  /** 1 while the board is grinding a rail (sparks). */
+  grind: number;
+  /** Whole-body roll in the frontal plane around the middle of the body (cartwheels). */
+  bodyRoll: number;
 };
 
 export type Travel = {
@@ -115,7 +130,17 @@ export const restPose: Pose = {
   boardLift: groundDeckLift,
   boardRoll: 0,
   boardPitch: 0,
-  boardYaw: 0
+  boardYaw: 0,
+  leftGripX: 0,
+  leftGripY: 0,
+  leftGripZ: 0,
+  leftGrip: 0,
+  rightGripX: 0,
+  rightGripY: 0,
+  rightGripZ: 0,
+  rightGrip: 0,
+  grind: 0,
+  bodyRoll: 0
 };
 
 function clamp01(value: number) {
@@ -170,7 +195,16 @@ function mirrorPose(pose: Pose): Pose {
     boardX: -pose.boardX,
     boardRoll: -pose.boardRoll,
     boardPitch: -pose.boardPitch,
-    boardYaw: -pose.boardYaw
+    boardYaw: -pose.boardYaw,
+    leftGripX: -pose.rightGripX,
+    leftGripY: pose.rightGripY,
+    leftGripZ: pose.rightGripZ,
+    leftGrip: pose.rightGrip,
+    rightGripX: -pose.leftGripX,
+    rightGripY: pose.leftGripY,
+    rightGripZ: pose.leftGripZ,
+    rightGrip: pose.leftGrip,
+    bodyRoll: -pose.bodyRoll
   };
 }
 
@@ -672,6 +706,194 @@ const moves: Move[] = [
       };
     }
   },
+  // The moves below only show up through a genre style or an easter egg (see danceStyles.ts).
+  {
+    name: "headbang",
+    weight: 0,
+    slowOk: true,
+    pose: ({ down, phraseBeat }) => {
+      const pose: Pose = {
+        ...restPose,
+        pitch: 0.08 + 0.22 * down,
+        headNod: 1.5 * down,
+        hipDrop: down * 7,
+        rightArm: 2.55 + down * 0.2,
+        rightElbow: 0.35,
+        leftArm: 0.5,
+        leftElbow: 0.9,
+        leftFootX: -17,
+        rightFootX: 17
+      };
+      // Devil horns swap hands halfway through.
+      return phraseBeat >= 4 ? mirrorPose(pose) : pose;
+    }
+  },
+  {
+    name: "capoeira",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, down }) => {
+      // Ginga: rocking back-step from side to side, one arm guarding the face.
+      const ginga = (at: number): Pose => {
+        const side = Math.cos((Math.PI * at) / 2);
+        const back = Math.abs(side);
+        return {
+          ...restPose,
+          yaw: side * 0.45,
+          hipDrop: 11 + down * 2,
+          pitch: 0.12,
+          hipX: side * 4,
+          leftFootX: -16,
+          rightFootX: 16,
+          leftFootZ: side > 0 ? -16 * back : 4,
+          rightFootZ: side < 0 ? -16 * back : 4,
+          leftArm: side > 0 ? 1.9 : 0.6,
+          leftElbow: side > 0 ? 2.0 : 0.4,
+          rightArm: side < 0 ? 1.9 : 0.6,
+          rightElbow: side < 0 ? 2.0 : 0.4,
+          leftSwing: side > 0 ? 0.6 : -0.5,
+          rightSwing: side < 0 ? 0.6 : -0.5
+        };
+      };
+      if (phraseBeat < 4) return ginga(beat);
+      if (phraseBeat < 6) {
+        // Meia lua de frente: a crescent kick sweeping across the front.
+        const kick = smoothStep((phraseBeat - 4.3) / 1.2);
+        const arc = Math.sin(Math.PI * kick);
+        return {
+          ...ginga(4),
+          yaw: 0,
+          pitch: -0.08 * arc,
+          lean: -0.15 * arc,
+          hipDrop: 6,
+          rightFootX: lerp(-22, 24, kick),
+          rightFootZ: 12 * arc,
+          rightFootLift: 58 * arc,
+          leftArm: 1.5,
+          leftElbow: 1.2,
+          rightArm: 1.2,
+          rightElbow: 1.2
+        };
+      }
+      // Aú: a cartwheel through a star shape, landing back in the ginga.
+      const turn = smoothStep((phraseBeat - 6) / 1.4);
+      const star: Pose = {
+        ...restPose,
+        bodyRoll: turn < 1 ? -2 * Math.PI * turn : 0,
+        leftArm: 2.75,
+        leftElbow: 0,
+        rightArm: 2.75,
+        rightElbow: 0,
+        leftFootX: -26,
+        rightFootX: 26
+      };
+      const intoStar = smoothStep((phraseBeat - 6) / 0.25) * (1 - smoothStep((phraseBeat - 7.4) / 0.4));
+      return blendPoses(ginga(phraseBeat), star, intoStar);
+    }
+  },
+  {
+    name: "line-dance",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, down }) => {
+      // Grapevine right for four beats, back left for four, thumbs hooked in the belt.
+      const along = phraseBeat < 4 ? smoothStep(phraseBeat / 4) : 1 - smoothStep((phraseBeat - 4) / 4);
+      const step = Math.sin(Math.PI * beat);
+      const heelTap = Math.max(0, Math.sin(Math.PI * 2 * beat)) * (Math.floor(phraseBeat) % 4 === 3 ? 1 : 0);
+      return {
+        ...restPose,
+        shiftX: along * 22,
+        hipDrop: down * 4,
+        headTilt: step * 0.1,
+        leftArm: 0.7,
+        leftElbow: -1.2,
+        rightArm: 0.7,
+        rightElbow: -1.2,
+        leftFootX: -10 + step * 6,
+        rightFootX: 10 + step * 6,
+        leftFootLift: Math.max(0, step) * 6,
+        rightFootLift: Math.max(0, -step) * 6,
+        rightFootZ: heelTap * 10
+      };
+    }
+  },
+  {
+    name: "conductor",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat }) => {
+      // Beating 4/4: down, in, out, up; the other hand shapes the phrase.
+      const pattern: Array<[number, number]> = [[0.8, 0.5], [1.3, 1.7], [1.7, 0.2], [2.6, 0.3]];
+      const { previous, current, amount } = stepThrough(pattern, phraseBeat, 0.55);
+      return {
+        ...restPose,
+        lean: Math.sin((Math.PI * beat) / 4) * 0.05,
+        headTilt: Math.sin((Math.PI * beat) / 4) * 0.12,
+        headNod: 0.25 * (0.5 + 0.5 * Math.cos(2 * Math.PI * beat)),
+        rightArm: lerp(previous[0], current[0], amount),
+        rightElbow: lerp(previous[1], current[1], amount),
+        leftArm: 1.2 + Math.sin((Math.PI * beat) / 2) * 0.25,
+        leftElbow: 0.9,
+        leftFootX: -9,
+        rightFootX: 9
+      };
+    }
+  },
+  {
+    name: "zombie",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, down }) => {
+      const lurch = Math.sin(Math.PI * beat);
+      const jerk = (Math.floor(beat) % 2 === 0 ? 1 : -1) * 0.35;
+      return {
+        ...restPose,
+        yaw: 0.55,
+        lean: lurch * 0.12,
+        hipDrop: down * 3,
+        headTilt: jerk,
+        headNod: 0.4,
+        leftArm: 0.15,
+        rightArm: 0.15,
+        leftElbow: 0,
+        rightElbow: 0,
+        leftSwing: 1.5,
+        rightSwing: 1.45,
+        leftFootZ: lurch * 6,
+        rightFootZ: -lurch * 6,
+        leftFootLift: Math.max(0, lurch) * 3,
+        rightFootLift: Math.max(0, -lurch) * 3
+      };
+    }
+  },
+  {
+    name: "rickroll",
+    weight: 0,
+    slowOk: true,
+    pose: ({ sway, down }) => {
+      // The Astley: side step, bent arms swinging, little head bob.
+      const step = snap(sway, 2);
+      return {
+        ...restPose,
+        yaw: step * 0.2,
+        hipX: step * 6,
+        hipDrop: down * 5,
+        headNod: down * 0.5,
+        leftArm: 0.3,
+        rightArm: 0.3,
+        leftElbow: 0.2,
+        rightElbow: 0.2,
+        leftSwing: step * 0.55,
+        rightSwing: -step * 0.55,
+        leftForeSwing: 1.3,
+        rightForeSwing: 1.3,
+        leftFootX: -12 + step * 6,
+        rightFootX: 12 + step * 6,
+        leftFootLift: Math.max(0, -step) * 4,
+        rightFootLift: Math.max(0, step) * 4
+      };
+    }
+  },
   {
     name: "moonwalk",
     weight: 1,
@@ -724,22 +946,93 @@ const moves: Move[] = [
 
 export const danceMoveNames = moves.map((move) => move.name);
 
-const weightedMoves = moves.flatMap((move) => Array.from({ length: move.weight }, () => move));
-const weightedSlowMoves = weightedMoves.filter((move) => move.slowOk);
+const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {} };
+const poolCache = new Map<string, Move[]>();
 
-function pickMove(seed: string, phrase: number, bpm: number) {
-  const pool = bpm < 95 ? weightedSlowMoves : weightedMoves;
+// The genre style or easter egg decides how often each move comes up (danceStyles.ts).
+function getMovePool(profile: DanceProfile, slow: boolean) {
+  const key = `${profile.key}:${slow}`;
+  const cached = poolCache.get(key);
+  if (cached) return cached;
+
+  const build = (allowFast: boolean) => moves.flatMap((move) => {
+    const styled = profile.weights[move.name];
+    const weight = styled ?? move.weight;
+    if (!allowFast && !move.slowOk && styled === undefined) return [];
+    return Array.from({ length: Math.round(weight) }, () => move);
+  });
+  let pool = build(!slow);
+  if (pool.length === 0) pool = build(true);
+  poolCache.set(key, pool);
+  return pool;
+}
+
+function pickMove(seed: string, phrase: number, bpm: number, profile: DanceProfile = defaultProfile) {
+  if (profile.signature && phrase % 2 === 0) {
+    const signature = moves.find((move) => move.name === profile.signature);
+    if (signature) return signature;
+  }
+  const pool = getMovePool(profile, bpm < 95);
   const choose = (atPhrase: number) => pool[hashString(`${seed}:${atPhrase}`) % pool.length];
   const move = choose(phrase);
   if (move !== choose(phrase - 1)) return move;
-  return pool[(pool.indexOf(move) + move.weight) % pool.length];
+  const next = pool.find((candidate) => candidate !== move);
+  return next ?? move;
 }
 
 // ---------------------------------------------------------------------------
-// Travelling across the screen: walk, jog, or skate.
+// Travelling across the screen: skipping to the beat, skating (sometimes over a rail or
+// off a kicker), or swinging along monkey bars that sketch themselves in for the trip.
 
-/** Fraction of the trip covered by `phraseBeat`, easing in and out of a constant speed. */
-export function getTravelFraction(phraseBeat: number) {
+export type TravelMode = "skip" | "skate" | "bars";
+export type SkateSpot = "plain" | "rail" | "kicker";
+
+export type TravelPlan = {
+  mode: TravelMode;
+  spot: SkateSpot;
+  skipsPerBeat: number;
+  barMoves: number;
+};
+
+const skipStartBeat = 2;
+const skipEndBeat = 6;
+const skipContact = 0.45;
+const barStartBeat = 2;
+const barEndBeat = 6.5;
+const barHeight = 146;
+const hangingAirY = 23;
+const railHeight = 16;
+const railOnBeat = 3.7;
+const railOffBeat = 4.95;
+const kickerRideBeat = 3.05;
+const kickerLaunchBeat = 3.6;
+
+export function getTravelPlan(
+  seed: string,
+  phrase: number,
+  distance: number,
+  profile: DanceProfile = defaultProfile
+): TravelPlan {
+  const skipsPerBeat = distance / (skipEndBeat - skipStartBeat) <= 50 ? 1 : distance / ((skipEndBeat - skipStartBeat) * 2) <= 62 ? 2 : 0;
+  const barMoves = Math.min(9, Math.max(3, Math.round(distance / 48 + 0.5)));
+  const barsFit = distance / (barMoves - 0.5) <= 62;
+
+  const options: TravelMode[] = [];
+  const add = (mode: TravelMode, weight: number) => {
+    const count = Math.round(weight * (profile.travel[mode] ?? 1));
+    for (let index = 0; index < count; index += 1) options.push(mode);
+  };
+  add("skate", 3);
+  if (skipsPerBeat) add("skip", 3);
+  if (barsFit) add("bars", 2);
+  if (options.length === 0) options.push("skate");
+  const mode = options[hashString(`${seed}:travel:${phrase}`) % options.length];
+  const spots: SkateSpot[] = distance >= 200 ? ["plain", "rail", "kicker"] : ["plain"];
+  const spot = spots[hashString(`${seed}:spot:${phrase}`) % spots.length];
+  return { mode, spot, skipsPerBeat, barMoves };
+}
+
+function skateFraction(phraseBeat: number) {
   const u = clamp01((phraseBeat - travelStartBeat) / (travelEndBeat - travelStartBeat));
   const accel = 0.12;
   const top = 1 / (1 - accel);
@@ -748,62 +1041,201 @@ export function getTravelFraction(phraseBeat: number) {
   return 1 - (0.5 * top * (1 - u) ** 2) / accel;
 }
 
-type Gait = { cycle: number; stance: number; lift: number; armSwing: number; foreSwing: number; pitch: number };
-
-const walkGait: Gait = { cycle: 52, stance: 0.6, lift: 7, armSwing: 0.45, foreSwing: 0.3, pitch: 0.04 };
-const jogGait: Gait = { cycle: 96, stance: 0.4, lift: 13, armSwing: 0.8, foreSwing: 1.5, pitch: 0.16 };
-
-export function getGait(distance: number) {
-  const travelBeats = travelEndBeat - travelStartBeat;
-  const walkStepsPerBeat = ((distance / walkGait.cycle) * 2) / travelBeats;
-  return walkStepsPerBeat > 2.4 ? jogGait : walkGait;
-}
-
-// Distance-driven gait: the stance foot slides back exactly as fast as the body moves forward,
-// so feet stay planted on the floor.
-function footPhase(phase: number, gait: Gait) {
-  const stride = gait.stance * gait.cycle;
-  if (phase < gait.stance) return { z: stride / 2 - stride * (phase / gait.stance), lift: 0 };
-  const swing = (phase - gait.stance) / (1 - gait.stance);
-  return { z: -stride / 2 + stride * smoothStep(swing), lift: Math.sin(Math.PI * swing) * gait.lift };
-}
-
-function walkAcross({ phraseBeat: t }: MoveContext, travel: Travel): Pose {
-  const gait = getGait(travel.distance);
-  const travelled = getTravelFraction(t) * travel.distance;
-  const stride = gait.stance * gait.cycle;
-  const turn = smoothStep((t - 0.6) / 0.6) * (1 - smoothStep((t - 6.6) / 0.6));
-  const stepping = smoothStep((t - 1.2) / 0.3) * (1 - smoothStep((t - 6.5) / 0.4));
-  const phase = travelled / gait.cycle;
-  const left = footPhase(((phase % 1) + 1) % 1, gait);
-  const right = footPhase((((phase + 0.5) % 1) + 1) % 1, gait);
-  const bob = Math.abs(Math.cos(2 * Math.PI * phase));
-
+// Monkey bars: one hand swings to the next rung per move while the other holds on.
+// Hand 0 goes 0 -> 1 -> 3 -> 5..., hand 1 goes 0 -> 2 -> 4...; the body hangs between them.
+function getBarHands(phraseBeat: number, moves: number) {
+  const moveBeats = (barEndBeat - barStartBeat) / moves;
+  const progress = clamp01((phraseBeat - barStartBeat) / (barEndBeat - barStartBeat)) * moves;
+  const move = Math.min(moves - 1, Math.floor(progress));
+  const within = progress >= moves ? 1 : progress - move;
+  const rungOf = (hand: 0 | 1, afterMoves: number) => {
+    // Rung a hand holds after `afterMoves` moves have finished.
+    if (afterMoves <= 0) return 0;
+    const lastOwnMove = hand === 0
+      ? (afterMoves - 1) % 2 === 0 ? afterMoves - 1 : afterMoves - 2
+      : (afterMoves - 1) % 2 === 1 ? afterMoves - 1 : afterMoves - 2;
+    return lastOwnMove < 0 ? 0 : lastOwnMove + 1;
+  };
+  const movingHand = (move % 2) as 0 | 1;
+  const swing = smoothStep(within);
+  const position = (hand: 0 | 1) =>
+    hand === movingHand ? lerp(rungOf(hand, move), rungOf(hand, move + 1), swing) : rungOf(hand, move);
   return {
-    ...restPose,
-    yaw: travel.direction * (Math.PI / 2) * turn,
-    pitch: gait.pitch * stepping,
-    hipDrop: (gait === jogGait ? 4 + bob * 4 : bob * 2.5) * stepping,
-    headNod: 0.15 * stepping,
-    leftFootX: lerp(-13, -4, turn),
-    rightFootX: lerp(13, 4, turn),
-    leftFootZ: left.z * stepping,
-    rightFootZ: right.z * stepping,
-    leftFootLift: left.lift * stepping,
-    rightFootLift: right.lift * stepping,
-    leftSwing: (right.z / (stride / 2)) * gait.armSwing * stepping,
-    rightSwing: (left.z / (stride / 2)) * gait.armSwing * stepping,
-    leftForeSwing: gait.foreSwing * stepping,
-    rightForeSwing: gait.foreSwing * stepping,
-    leftArm: lerp(0.25, 0.08, stepping),
-    rightArm: lerp(0.25, 0.08, stepping),
-    leftElbow: lerp(0.3, 0, stepping),
-    rightElbow: lerp(0.3, 0, stepping)
+    hands: [position(0), position(1)] as [number, number],
+    movingHand,
+    lift: Math.sin(Math.PI * within),
+    within,
+    moveBeats
   };
 }
 
-function skateAcross(context: MoveContext, travel: Travel): Pose {
+/** Fraction of the trip the body has covered by `phraseBeat`. */
+export function getTravelFraction(phraseBeat: number, plan?: TravelPlan) {
+  if (!plan || plan.mode === "skate") return skateFraction(phraseBeat);
+  if (plan.mode === "skip") return clamp01((phraseBeat - skipStartBeat) / (skipEndBeat - skipStartBeat));
+  const { hands } = getBarHands(phraseBeat, plan.barMoves);
+  return clamp01((hands[0] + hands[1]) / 2 / (plan.barMoves - 0.5));
+}
+
+function turnTowards(t: number) {
+  return smoothStep((t - 0.6) / 0.6) * (1 - smoothStep((t - 6.6) / 0.6));
+}
+
+// Skipping, one skip per beat (or two on longer trips): step onto a foot and hop off it while
+// the other knee drives up, then land on the other foot. The planted foot slides back exactly
+// as fast as the body moves, so it stays put on the floor.
+function skipAcross({ phraseBeat: t, down }: MoveContext, travel: Travel, plan: TravelPlan): Pose {
+  const turn = turnTowards(t);
+  const base: Pose = {
+    ...restPose,
+    yaw: travel.direction * (Math.PI / 2) * turn,
+    leftFootX: lerp(-13, -4, turn),
+    rightFootX: lerp(13, 4, turn),
+    hipDrop: down * 3
+  };
+  if (t < skipStartBeat || t >= skipEndBeat) {
+    const settle = t >= skipEndBeat ? 1 - smoothStep((t - skipEndBeat) / 0.4) : smoothStep((t - 1.4) / 0.6);
+    return { ...base, hipDrop: down * 4 * settle + 3 * settle, leftSwing: 0.3 * settle, rightSwing: -0.3 * settle };
+  }
+
+  const skipBeats = 1 / plan.skipsPerBeat;
+  const speed = travel.distance / (skipEndBeat - skipStartBeat);
+  const contactStride = speed * skipBeats * skipContact;
+  const skipIndex = Math.floor((t - skipStartBeat) / skipBeats);
+  const u = (t - skipStartBeat) / skipBeats - skipIndex;
+  const leftPlanted = skipIndex % 2 === 0;
+
+  let planted: { z: number; lift: number };
+  let free: { z: number; lift: number };
+  let airY = 0;
+  if (u < skipContact) {
+    const step = u / skipContact;
+    const drive = smoothStep(step);
+    planted = { z: contactStride / 2 - contactStride * step, lift: 0 };
+    free = { z: lerp(-contactStride / 2, 7, drive), lift: 15 * drive };
+  } else {
+    const flight = (u - skipContact) / (1 - skipContact);
+    airY = Math.sin(Math.PI * flight) * 11;
+    planted = { z: -contactStride / 2, lift: Math.sin(Math.PI * flight) * 5 };
+    free = { z: lerp(7, contactStride / 2, smoothStep(flight)), lift: 15 * (1 - smoothStep(flight)) };
+  }
+  const left = leftPlanted ? planted : free;
+  const right = leftPlanted ? free : planted;
+  // Arms swing big, opposite to the driving knee.
+  const armDrive = (leftPlanted ? 1 : -1) * Math.sin(Math.PI * Math.min(1, u / 0.7));
+
+  return {
+    ...base,
+    airY,
+    pitch: 0.08,
+    hipDrop: u < skipContact ? Math.sin(Math.PI * (u / skipContact)) * 4 : 0,
+    headNod: 0.2,
+    leftFootZ: left.z,
+    leftFootLift: left.lift,
+    rightFootZ: right.z,
+    rightFootLift: right.lift,
+    leftArm: 0.12,
+    rightArm: 0.12,
+    leftElbow: 0,
+    rightElbow: 0,
+    leftSwing: armDrive * 1.1,
+    rightSwing: -armDrive * 1.1,
+    leftForeSwing: 0.7,
+    rightForeSwing: 0.7
+  };
+}
+
+function barsAcross({ phraseBeat: t, down }: MoveContext, travel: Travel, plan: TravelPlan): Pose {
+  const turn = turnTowards(t);
+  const spacing = travel.distance / (plan.barMoves - 0.5);
+  const bodyAt = getTravelFraction(t, plan) * travel.distance;
+  const base: Pose = {
+    ...restPose,
+    yaw: travel.direction * (Math.PI / 2) * turn,
+    leftFootX: lerp(-13, -4, turn),
+    rightFootX: lerp(13, 4, turn)
+  };
+  // Grip targets in the body frame: forwards (z) is the direction of travel.
+  const grip = (rung: number, lift: number) => ({ z: rung * spacing - bodyAt, y: barHeight + lift });
+
+  if (t < 1.2) return { ...base, hipDrop: down * 3, headNod: -0.3 * turn };
+  if (t < barStartBeat) {
+    // Crouch, then jump up and grab the first rung.
+    const crouch = smoothStep((t - 1.2) / 0.3) * (1 - smoothStep((t - 1.5) / 0.15));
+    const jump = smoothStep((t - 1.5) / 0.35);
+    const reach = smoothStep((t - 1.35) / 0.4);
+    const first = grip(0, 0);
+    return {
+      ...base,
+      hipDrop: crouch * 12,
+      airY: hangingAirY * jump,
+      leftArm: lerp(0.25, 2.9, reach),
+      rightArm: lerp(0.25, 2.9, reach),
+      leftGripX: -3,
+      leftGripY: first.y,
+      leftGripZ: first.z,
+      leftGrip: jump,
+      rightGripX: 3,
+      rightGripY: first.y,
+      rightGripZ: first.z,
+      rightGrip: jump,
+      leftFootLift: hangingAirY * jump * 0.2,
+      rightFootLift: hangingAirY * jump * 0.2
+    };
+  }
+  if (t < barEndBeat) {
+    const { hands, movingHand, lift, within } = getBarHands(t, plan.barMoves);
+    const left = grip(hands[0], movingHand === 0 ? lift * 7 : 0);
+    const right = grip(hands[1], movingHand === 1 ? lift * 7 : 0);
+    // The body swings like a pendulum with each reach, legs trailing behind the swing.
+    const swing = Math.sin(Math.PI * 2 * within) * 0.14;
+    return {
+      ...base,
+      airY: hangingAirY,
+      pitch: swing,
+      headNod: 0.1,
+      leftGripX: -3,
+      leftGripY: left.y,
+      leftGripZ: left.z,
+      leftGrip: 1,
+      rightGripX: 3,
+      rightGripY: right.y,
+      rightGripZ: right.z,
+      rightGrip: 1,
+      leftFootZ: -swing * 40 - 3,
+      rightFootZ: -swing * 40 + 4,
+      leftFootLift: 3,
+      rightFootLift: 6
+    };
+  }
+
+  // Let go, drop, and absorb the landing.
+  const drop = smoothStep((t - barEndBeat) / 0.3);
+  const land = smoothStep((t - barEndBeat - 0.3) / 0.4);
+  const lastHands = getBarHands(barEndBeat, plan.barMoves).hands;
+  const hold = grip(Math.max(lastHands[0], lastHands[1]), 0);
+  return {
+    ...base,
+    airY: hangingAirY * (1 - drop),
+    hipDrop: Math.sin(Math.PI * land) * 12,
+    leftGripX: -3,
+    leftGripY: hold.y,
+    leftGripZ: hold.z,
+    leftGrip: 1 - drop,
+    rightGripX: 3,
+    rightGripY: hold.y,
+    rightGripZ: hold.z,
+    rightGrip: 1 - drop,
+    leftArm: lerp(2.9, 0.4, drop),
+    rightArm: lerp(2.9, 0.4, drop)
+  };
+}
+
+function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Pose {
   const { phraseBeat: t, down, seed, phrase } = context;
+  const trick = pickTricks(`${seed}:across:${phrase}`, 1)[0];
+  const at = (beat: number) => skateFraction(beat) * travel.distance;
+
   // Built riding towards screen right, mirrored for the other way.
   const pose = ((): Pose => {
     if (t < 1) {
@@ -831,10 +1263,94 @@ function skateAcross(context: MoveContext, travel: Travel): Pose {
         leftFootLift: onGround ? 0 : onBoardFootLift * 0.6 + Math.sin(Math.PI * sweep) * 3
       };
     }
-    if (t < 4.2) return { ...skateStance, hipDrop: down * 3 };
-    if (t < 5.7) return doTrick(pickTricks(`${seed}:across:${phrase}`, 1)[0], t - 4.2, down);
-    if (t < 6.5) return { ...skateStance, hipDrop: down * 3, rightArm: 2.7, rightElbow: 0.2 };
 
+    if (plan.spot === "rail") {
+      if (t < railOnBeat - 0.35) return { ...skateStance, hipDrop: 12 * smoothStep((t - 3) / 0.4), pitch: 0.14 };
+      if (t < railOnBeat) {
+        // Ollie up onto the rail.
+        const up = smoothStep((t - (railOnBeat - 0.35)) / 0.35);
+        const arc = Math.sin(Math.PI * up) * 10;
+        return {
+          ...skateStance,
+          airY: railHeight * up + arc,
+          boardLift: groundDeckLift + railHeight * up + arc,
+          boardPitch: pop(up),
+          leftFootLift: onBoardFootLift,
+          rightFootLift: onBoardFootLift,
+          leftArm: 1.8,
+          rightArm: 1.9
+        };
+      }
+      if (t < railOffBeat) {
+        // 50-50 grind: balanced on the rail, arms out, a little wobble.
+        const wobble = Math.sin(t * 9) * 0.06;
+        return {
+          ...skateStance,
+          grind: 1,
+          airY: railHeight,
+          boardLift: groundDeckLift + railHeight,
+          hipDrop: 5,
+          lean: wobble,
+          leftArm: 1.55 + wobble * 3,
+          rightArm: 1.45 - wobble * 3,
+          headNod: 0.35
+        };
+      }
+      if (t < railOffBeat + 1.5) {
+        // Pop off the end, landing back on the ground.
+        const off = doTrick(trick, t - railOffBeat, down);
+        const drop = railHeight * (1 - smoothStep((t - railOffBeat - 0.3) / 0.9));
+        return { ...off, airY: off.airY + drop, boardLift: off.boardLift + drop };
+      }
+    } else if (plan.spot === "kicker") {
+      if (t < kickerRideBeat) return { ...skateStance, hipDrop: down * 3 };
+      const rampLength = at(kickerLaunchBeat) - at(kickerRideBeat);
+      const rampHeight = rampLength * 0.55;
+      if (t < kickerLaunchBeat) {
+        // Rolling up the curved ramp: board follows its surface.
+        const along = clamp01((at(t) - at(kickerRideBeat)) / rampLength);
+        const height = rampHeight * along * along;
+        return {
+          ...skateStance,
+          airY: height,
+          boardLift: groundDeckLift + height,
+          boardPitch: Math.atan((2 * rampHeight * along) / rampLength),
+          hipDrop: 8 * along,
+          pitch: 0.12
+        };
+      }
+      if (t < kickerLaunchBeat + 1.4) {
+        // Big air off the lip with a trick, coming back down to the ground.
+        const air = (t - kickerLaunchBeat) / 1.4;
+        const height = rampHeight * (1 - air) + Math.sin(Math.PI * air) * 46;
+        const board = trick.board(clamp01(air * 1.1));
+        const tuck = Math.sin(Math.PI * air) * 12;
+        return {
+          ...skateStance,
+          airY: height,
+          hipDrop: tuck * 0.5,
+          leftFootLift: onBoardFootLift + tuck,
+          rightFootLift: onBoardFootLift + tuck,
+          boardLift: groundDeckLift + height + tuck * 0.7,
+          boardRoll: board.roll,
+          boardPitch: board.pitch,
+          boardYaw: board.yaw,
+          leftArm: 2.1,
+          leftElbow: 0.4,
+          rightArm: 2.3,
+          rightElbow: 0.4
+        };
+      }
+      if (t < kickerLaunchBeat + 1.8) {
+        const landing = smoothStep((t - kickerLaunchBeat - 1.4) / 0.3);
+        return { ...skateStance, hipDrop: 14 * (1 - landing), leftArm: 1.6, rightArm: 1.6 };
+      }
+    } else {
+      if (t < 4.2) return { ...skateStance, hipDrop: down * 3 };
+      if (t < 5.7) return doTrick(trick, t - 4.2, down);
+    }
+
+    if (t < 6.5) return { ...skateStance, hipDrop: down * 3, rightArm: 2.7, rightElbow: 0.2 };
     const off = smoothStep((t - 6.5) / 0.5);
     return {
       ...restPose,
@@ -849,8 +1365,76 @@ function skateAcross(context: MoveContext, travel: Travel): Pose {
   return travel.direction === 1 ? pose : mirrorPose(pose);
 }
 
-export function getTravelMode(seed: string, phrase: number) {
-  return hashString(`${seed}:travel:${phrase}`) % 5 < 2 ? "skate" : "walk";
+// Props are polylines in path coordinates: `d` runs along the trip from where it starts,
+// `y` is height above the floor, `z` is depth towards the camera.
+export type PropPoint = { d: number; y: number; z: number };
+
+export function getTravelProps(plan: TravelPlan, distance: number): PropPoint[][] {
+  if (plan.mode === "bars") {
+    const spacing = distance / (plan.barMoves - 0.5);
+    const first = -spacing * 0.4;
+    const last = plan.barMoves * spacing + spacing * 0.4;
+    const lines: PropPoint[][] = [];
+    for (const end of [first, last]) {
+      const out = end === first ? -1 : 1;
+      for (const z of [-6, 6]) {
+        lines.push([{ d: end + out * 12, y: 0, z: z * 1.6 }, { d: end, y: barHeight, z }]);
+      }
+    }
+    for (const z of [-6, 6]) lines.push([{ d: first, y: barHeight, z }, { d: last, y: barHeight, z }]);
+    for (let rung = 0; rung <= plan.barMoves; rung += 1) {
+      lines.push([{ d: rung * spacing, y: barHeight, z: -6 }, { d: rung * spacing, y: barHeight, z: 6 }]);
+    }
+    return lines;
+  }
+
+  if (plan.mode === "skate" && plan.spot === "rail") {
+    const start = skateFraction(railOnBeat) * distance - 8;
+    const end = skateFraction(railOffBeat) * distance + 8;
+    return [
+      [{ d: start, y: railHeight, z: 0 }, { d: end, y: railHeight, z: 0 }],
+      [{ d: start + 6, y: 0, z: 0 }, { d: start + 6, y: railHeight, z: 0 }],
+      [{ d: end - 6, y: 0, z: 0 }, { d: end - 6, y: railHeight, z: 0 }],
+      [{ d: start + 1, y: 0, z: 0 }, { d: start + 11, y: 0, z: 0 }],
+      [{ d: end - 11, y: 0, z: 0 }, { d: end - 1, y: 0, z: 0 }]
+    ];
+  }
+
+  if (plan.mode === "skate" && plan.spot === "kicker") {
+    const lip = skateFraction(kickerLaunchBeat) * distance;
+    const length = lip - skateFraction(kickerRideBeat) * distance;
+    const height = length * 0.55;
+    const surface = (z: number) =>
+      Array.from({ length: 7 }, (_, step) => {
+        const along = step / 6;
+        return { d: lip - length + length * along, y: height * along * along, z };
+      });
+    return [
+      surface(-8),
+      surface(8),
+      [{ d: lip, y: height, z: -8 }, { d: lip, y: height, z: 8 }],
+      [{ d: lip, y: 0, z: -8 }, { d: lip, y: height, z: -8 }],
+      [{ d: lip, y: 0, z: 8 }, { d: lip, y: height, z: 8 }],
+      [{ d: lip - length, y: 0, z: -8 }, { d: lip, y: 0, z: -8 }],
+      [{ d: lip - length, y: 0, z: 8 }, { d: lip, y: 0, z: 8 }]
+    ];
+  }
+
+  return [];
+}
+
+/** How much of the props are drawn: they sketch in at the start of the trip and erase at the end. */
+export function getPropReveal(phraseBeat: number) {
+  if (phraseBeat < 7) return smoothStep((phraseBeat - 0.1) / 1.2);
+  return 1 - smoothStep((phraseBeat - 7) / 0.8);
+}
+
+/** Projects a prop point the same way the figure is projected. */
+export function projectPropPoint(point: PropPoint) {
+  return {
+    along: point.d,
+    up: point.y * Math.cos(cameraElevation) - point.z * Math.sin(cameraElevation)
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -884,27 +1468,43 @@ export function getTrickPose(name: string, t: number) {
   return trick ? doTrick(trick, t, 0.5 + 0.5 * Math.cos(2 * Math.PI * t)) : null;
 }
 
-export function getTravelPose(mode: "walk" | "skate", beat: number, travel: Travel, seed = "preview") {
+export function getTravelPose(
+  beat: number,
+  travel: Travel,
+  seed = "preview",
+  plan?: TravelPlan,
+  profile: DanceProfile = defaultProfile
+) {
   const context = getContext(seed, beat);
-  return mode === "walk" ? walkAcross(context, travel) : skateAcross(context, travel);
+  const chosen = plan ?? getTravelPlan(seed, context.phrase, travel.distance, profile);
+  if (chosen.mode === "skip") return skipAcross(context, travel, chosen);
+  if (chosen.mode === "bars") return barsAcross(context, travel, chosen);
+  return skateAcross(context, travel, chosen);
 }
 
-export function getDancePose(seed: string, beat: number, bpm: number, isIdle: boolean, travel?: Travel) {
+export function getDancePose(
+  seed: string,
+  beat: number,
+  bpm: number,
+  isIdle: boolean,
+  travel?: Travel,
+  profile: DanceProfile = defaultProfile
+) {
   const context = getContext(seed, beat);
   const base = groove(context);
   if (isIdle) return base;
 
   const move = travel
-    ? getTravelPose(getTravelMode(seed, context.phrase), beat, travel, seed)
-    : pickMove(seed, context.phrase, bpm).pose(context);
+    ? getTravelPose(beat, travel, seed, undefined, profile)
+    : pickMove(seed, context.phrase, bpm, profile).pose(context);
   const envelope =
     smoothStep(context.phraseBeat / envelopeBeats) *
     smoothStep((phraseBeats - context.phraseBeat) / envelopeBeats);
   return blendPoses(base, move, envelope);
 }
 
-function wantsHeadphones(seed: string, phrase: number, bpm: number, travels: boolean) {
-  if (!travels && pickMove(seed, phrase, bpm).needsHeadphones) return true;
+function wantsHeadphones(seed: string, phrase: number, bpm: number, travels: boolean, profile: DanceProfile) {
+  if (!travels && pickMove(seed, phrase, bpm, profile).needsHeadphones) return true;
   return (hashString(`${seed}:headphones:${phrase}`) % 100) / 100 < headphonesOnChance;
 }
 
@@ -913,11 +1513,12 @@ export function getPhraseHeadphones(
   seed: string,
   beat: number,
   bpm: number,
-  isTravelPhrase: (phrase: number) => boolean
+  isTravelPhrase: (phrase: number) => boolean,
+  profile: DanceProfile = defaultProfile
 ) {
   const { phrase, phraseBeat } = getContext(seed, beat);
-  const previous = wantsHeadphones(seed, phrase - 1, bpm, isTravelPhrase(phrase - 1)) ? 1 : 0;
-  const current = wantsHeadphones(seed, phrase, bpm, isTravelPhrase(phrase)) ? 1 : 0;
+  const previous = wantsHeadphones(seed, phrase - 1, bpm, isTravelPhrase(phrase - 1), profile) ? 1 : 0;
+  const current = wantsHeadphones(seed, phrase, bpm, isTravelPhrase(phrase), profile) ? 1 : 0;
   if (previous === current) return { worn: current, reach: 0 };
 
   const progress = smoothStep((phraseBeat - 0.15) / 1.1);
@@ -1002,8 +1603,10 @@ function armDirection(angle: number, swing: number, side: -1 | 1) {
  * both hands onto the ear cups while they are being moved.
  */
 export function getStickDrawing(pose: Pose, headphones: number, reachForCups: number) {
-  const project = (point: Vec) => {
-    const turned = rotateY(point, pose.yaw);
+  const rollPivot = vec(0, 62, 0);
+  const project = (point: Vec, withRoll = true) => {
+    const rolled = withRoll && pose.bodyRoll ? plus(rotateZ(minus(point, rollPivot), pose.bodyRoll), rollPivot) : point;
+    const turned = rotateY(rolled, pose.yaw);
     return {
       x: turned.x,
       y: -turned.y * Math.cos(cameraElevation) + turned.z * Math.sin(cameraElevation)
@@ -1036,11 +1639,23 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
     const elbow = plus(shoulder, times(armDirection(angle, swing, side), 21));
     const hand = plus(elbow, times(armDirection(angle + bend, swing + foreSwing, side), 19));
     const grip = Math.max(onCup * worn, reachForCups);
-    if (grip <= 0) return { elbow, hand };
+    let arm = { elbow, hand };
+    if (grip > 0) {
+      const target = plus(cupAt, vec(side * 2.5, 0, 0));
+      const reachedElbow = solveJoint(shoulder, target, 21, 19, vec(side, -0.4, 0.3));
+      arm = { elbow: mixVec(elbow, reachedElbow, grip), hand: mixVec(hand, target, grip) };
+    }
 
-    const target = plus(cupAt, vec(side * 2.5, 0, 0));
-    const reachedElbow = solveJoint(shoulder, target, 21, 19, vec(side, -0.4, 0.3));
-    return { elbow: mixVec(elbow, reachedElbow, grip), hand: mixVec(hand, target, grip) };
+    // Holding on to something in the world (monkey bars).
+    const hold = side === -1 ? pose.leftGrip : pose.rightGrip;
+    if (hold > 0) {
+      const target = side === -1
+        ? vec(pose.leftGripX, pose.leftGripY, pose.leftGripZ)
+        : vec(pose.rightGripX, pose.rightGripY, pose.rightGripZ);
+      const reachedElbow = solveJoint(shoulder, target, 21, 19, vec(side * 0.6, -0.3, -0.5));
+      arm = { elbow: mixVec(arm.elbow, reachedElbow, hold), hand: mixVec(arm.hand, target, hold) };
+    }
+    return arm;
   }
 
   const left = arm(-1, pose.leftArm, pose.leftElbow, pose.leftSwing, pose.leftForeSwing, pose.leftHandOnCup, leftCup);
@@ -1074,7 +1689,7 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   }
 
   // Ground shadow: shrinks and fades as he leaves the floor.
-  const shadowCenter = project(vec(pose.hipX, 0, 0));
+  const shadowCenter = project(vec(pose.hipX, 0, 0), false);
   const lift = Math.min(1, pose.airY / 60);
   const shadowRadius = (pose.boardShow >= 0.5 ? 25 : 17) * (1 - lift * 0.45);
   const shadowHeight = shadowRadius * 0.3;

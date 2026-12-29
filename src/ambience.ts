@@ -10,6 +10,10 @@ export type AmbienceView = {
   head: { x: number; y: number; scale: number } | null;
   /** Notes only drift off the headphones while they are on and the music is playing. */
   notesFromHeadphones: boolean;
+  /** Where the dancer is and how fast he is moving (pixels per ms); moving makes wind. */
+  motion?: { x: number; top: number; bottom: number; vx: number } | null;
+  /** Where the board meets a rail while grinding. */
+  sparks?: { x: number; y: number } | null;
 };
 
 export type AmbienceFrame = {
@@ -60,6 +64,8 @@ type PaperPlane = {
 type Event = Gust | Birds | Butterfly | PaperPlane;
 
 type Note = { born: number; x: number; y: number; sway: number; beamed: boolean };
+type Streak = { born: number; x: number; y: number; direction: 1 | -1; length: number; drift: number };
+type Spark = { born: number; x: number; y: number; vx: number; vy: number };
 
 const firstEventDelay: [number, number] = [5000, 9000];
 const eventGap: [number, number] = [9000, 24000];
@@ -68,6 +74,9 @@ const noteLifeMs = 2600;
 const butterflyArriveMs = 3200;
 const butterflyPerchMs = 3800;
 const butterflyLeaveMs = 2600;
+const streakLifeMs = 460;
+const sparkLifeMs = 380;
+const movingSpeed = 0.06;
 
 function between(random: Random, [low, high]: [number, number]) {
   return low + (high - low) * random();
@@ -81,10 +90,11 @@ function smoothStep(value: number) {
 const f = (value: number) => value.toFixed(1);
 
 function pickEvent(random: Random, now: number, view: AmbienceView): Event {
+  // Wind mostly comes from his own movement now, so natural gusts are the rarest event.
   const roll = random() * 9;
   const direction: 1 | -1 = random() < 0.5 ? 1 : -1;
 
-  if (roll < 3) {
+  if (roll < 1) {
     const usable = Math.max(40, view.floorY - 20);
     return {
       kind: "gust",
@@ -320,6 +330,10 @@ export function createAmbience(random: Random = Math.random) {
   let nextEventAt: number | null = null;
   let nextNoteAt = 0;
   let notes: Note[] = [];
+  let streaks: Streak[] = [];
+  let sparks: Spark[] = [];
+  let nextStreakAt = 0;
+  let nextSparkAt = 0;
 
   function isDone(current: Event, now: number, view: AmbienceView) {
     switch (current.kind) {
@@ -369,6 +383,56 @@ export function createAmbience(random: Random = Math.random) {
       }
       notes = notes.filter((note) => now - note.born < noteLifeMs);
       for (const note of notes) drawNote(note, now, out);
+
+      // Moving through the air: streaks peel off behind him, more and longer the faster he goes.
+      const motion = view.motion;
+      const speed = motion ? Math.abs(motion.vx) : 0;
+      if (motion && speed > movingSpeed && now >= nextStreakAt) {
+        const direction: 1 | -1 = motion.vx > 0 ? 1 : -1;
+        const span = Math.max(20, motion.bottom - motion.top);
+        streaks.push({
+          born: now,
+          x: motion.x - direction * (8 + random() * 14),
+          y: motion.top + random() * span * 0.95,
+          direction,
+          length: Math.min(90, 18 + speed * 160) * between(random, [0.6, 1.2]),
+          drift: speed * 0.35
+        });
+        nextStreakAt = now + Math.max(35, 120 - speed * 260);
+      }
+      streaks = streaks.filter((streak) => now - streak.born < streakLifeMs);
+      for (const streak of streaks) {
+        const t = (now - streak.born) / streakLifeMs;
+        const length = streak.length * (1 - t);
+        const tail = streak.x - streak.direction * (streak.drift * (now - streak.born));
+        const wave = Math.sin(t * 7 + streak.y) * 2;
+        out.strokes.push(
+          `M${f(tail)} ${f(streak.y + wave)} Q${f(tail - streak.direction * length * 0.5)} ${f(streak.y - wave)} ` +
+            `${f(tail - streak.direction * length)} ${f(streak.y + wave * 0.5)}`
+        );
+      }
+
+      // Grinding a rail throws sparks off the trucks.
+      if (view.sparks && now >= nextSparkAt) {
+        const trailing = motion && motion.vx < 0 ? 1 : -1;
+        for (let count = 0; count < 2; count += 1) {
+          sparks.push({
+            born: now,
+            x: view.sparks.x,
+            y: view.sparks.y,
+            vx: trailing * between(random, [0.05, 0.16]),
+            vy: -between(random, [0.04, 0.14])
+          });
+        }
+        nextSparkAt = now + 45;
+      }
+      sparks = sparks.filter((spark) => now - spark.born < sparkLifeMs).slice(-24);
+      for (const spark of sparks) {
+        const age = now - spark.born;
+        const x = spark.x + spark.vx * age;
+        const y = spark.y + spark.vy * age + 0.0004 * age * age;
+        out.strokes.push(`M${f(x)} ${f(y)} L${f(x - spark.vx * 28)} ${f(y - (spark.vy + 0.0008 * age) * 28)}`);
+      }
 
       return { strokes: out.strokes.join(" "), fills: out.fills.join(" "), wind };
     }

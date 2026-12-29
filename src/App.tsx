@@ -42,6 +42,7 @@ import { formatTime, getActiveLyricIndex, getLyrics, type LyricLine } from "./li
 import { getLyricSyncTrackKey } from "./lib/lyricTiming";
 import { buildBeatGrid } from "./lib/beat";
 import Dancer, { hasMonoArt, type BuddyKind } from "./Dancer";
+import { getDanceProfile } from "./danceStyles";
 import { romanizeLyrics } from "./lib/romanize";
 import {
   defaultTheme,
@@ -227,7 +228,7 @@ function App() {
   const [fontScale, setFontScale] = useState(getStoredFontScale);
   const [theme, setTheme] = useState<ThemeSettings>(getStoredTheme);
   const [buddy, setBuddy] = useState<BuddyKind>(getStoredBuddy);
-  const [trackBpm, setTrackBpm] = useState<number | null>(null);
+  const [trackInfo, setTrackInfo] = useState<{ bpm: number | null; genres: string[] } | null>(null);
   const [isSpotifyConnected, setIsSpotifyConnected] = useState(() => Boolean(getStoredTokens()));
   const [spotifyStatus, setSpotifyStatus] = useState("Spotify not connected");
   const [playback, setPlayback] = useState<SpotifyPlayback | null>(null);
@@ -277,7 +278,17 @@ function App() {
   );
 
   const hasSyncedLyrics = lyrics.length > 0;
+  const trackBpm = trackInfo?.bpm ?? null;
   const beatGrid = useMemo(() => buildBeatGrid(trackBpm, lyrics), [trackBpm, lyrics]);
+  const danceProfile = useMemo(
+    () => playback
+      ? getDanceProfile({ title: playback.title, artist: playback.artist, genres: trackInfo?.genres ?? [] })
+      : getDanceProfile(null),
+    [playback?.title, playback?.artist, trackInfo]
+  );
+  const genreLabel = playback && trackInfo?.genres.length
+    ? `${trackInfo.genres[0]}${danceProfile.signature || danceProfile.label.startsWith("Easter") ? " ✦" : ""}`
+    : "";
   const tempoLabel = playback && beatGrid.source !== "default"
     ? `${Math.round(beatGrid.songBpm)} BPM`
     : "";
@@ -333,20 +344,20 @@ function App() {
   }, [buddy]);
 
   useEffect(() => {
-    setTrackBpm(null);
-    if (!playback || !window.floatLyrics?.getTrackTempo) return;
+    setTrackInfo(null);
+    if (!playback || !window.floatLyrics?.getTrackInfo) return;
 
     let isCancelled = false;
-    void window.floatLyrics.getTrackTempo({
+    void window.floatLyrics.getTrackInfo({
       title: playback.title,
       artist: playback.artist,
       durationMs: playback.duration_ms
     })
-      .then((bpm) => {
-        if (!isCancelled) setTrackBpm(bpm);
+      .then((info) => {
+        if (!isCancelled) setTrackInfo(info);
       })
       .catch(() => {
-        // Without a BPM the dancer falls back to lyric timing.
+        // Without a BPM the dancer falls back to lyric timing and default moves.
       });
 
     return () => {
@@ -925,6 +936,7 @@ function App() {
           playback={playback}
           playbackUpdatedAt={playbackUpdatedAt}
           syncAdjustmentMs={lyricSyncAdjustmentMs}
+          profile={danceProfile}
           controlsRef={controlsPanel}
         />
         <div className="top-bar">
@@ -979,6 +991,9 @@ function App() {
                       >
                         {tempoLabel}
                       </span>
+                    )}
+                    {genreLabel && (
+                      <span title={danceProfile.label || "Genre from Deezer"}>{genreLabel}</span>
                     )}
                   </div>
                 )}

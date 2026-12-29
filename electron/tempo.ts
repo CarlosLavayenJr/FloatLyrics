@@ -11,10 +11,13 @@ type DeezerSearchTrack = {
   title: string;
   duration: number;
   artist?: { name?: string };
+  album?: { id?: number };
 };
 
 const deezerApi = "https://api.deezer.com";
-const tempoCache = new Map<string, number | null>();
+export type TrackInfo = { bpm: number | null; genres: string[] };
+
+const infoCache = new Map<string, TrackInfo>();
 const maximumCacheEntries = 200;
 const maximumBpmLookups = 4;
 
@@ -64,12 +67,15 @@ function rankMatches(candidates: DeezerSearchTrack[], query: TrackTempoQuery) {
   return scored.map(({ candidate }) => candidate);
 }
 
-// Spotify retired audio-features (tempo) for new apps, so BPM comes from Deezer's public API.
-export async function getTrackTempo(query: TrackTempoQuery): Promise<number | null> {
-  if (!query.title || !query.artist) return null;
+// Spotify retired audio-features (tempo) for new apps and its local app has no genre, so both
+// come from Deezer's public API: BPM from the track, genres from its album.
+export async function getTrackInfo(query: TrackTempoQuery): Promise<TrackInfo> {
+  const empty: TrackInfo = { bpm: null, genres: [] };
+  if (!query.title || !query.artist) return empty;
 
   const cacheKey = `${normalize(query.title)}|${normalize(query.artist)}|${Math.round(query.durationMs / 1000)}`;
-  if (tempoCache.has(cacheKey)) return tempoCache.get(cacheKey) ?? null;
+  const cached = infoCache.get(cacheKey);
+  if (cached) return cached;
 
   const primaryArtist = query.artist.split(",")[0]?.trim() ?? query.artist;
   let matches = rankMatches(
@@ -90,10 +96,22 @@ export async function getTrackTempo(query: TrackTempoQuery): Promise<number | nu
     }
   }
 
-  if (tempoCache.size >= maximumCacheEntries) {
-    const oldestKey = tempoCache.keys().next().value;
-    if (oldestKey !== undefined) tempoCache.delete(oldestKey);
+  // Compilations often carry no genre, so try the song's other releases too.
+  let genres: string[] = [];
+  const albumIds = [...new Set(matches.map((match) => match.album?.id).filter((id): id is number => typeof id === "number"))];
+  for (const albumId of albumIds.slice(0, maximumBpmLookups)) {
+    const album = await getJson<{ genres?: { data?: Array<{ name?: string }> } }>(`${deezerApi}/album/${albumId}`);
+    genres = (album?.genres?.data ?? [])
+      .map((genre) => genre.name)
+      .filter((name): name is string => typeof name === "string" && name.length > 0);
+    if (genres.length > 0) break;
   }
-  tempoCache.set(cacheKey, bpm);
-  return bpm;
+
+  if (infoCache.size >= maximumCacheEntries) {
+    const oldestKey = infoCache.keys().next().value;
+    if (oldestKey !== undefined) infoCache.delete(oldestKey);
+  }
+  const info = { bpm, genres };
+  infoCache.set(cacheKey, info);
+  return info;
 }

@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { easterEggs, genreStyles, getDanceProfile } from "../.test-build/danceStyles.js";
+import { danceMoveNames } from "../.test-build/stickFigure.js";
+
+test("every move named in the mapping exists", () => {
+  const named = [
+    ...genreStyles.flatMap((style) => Object.keys(style.moves)),
+    ...easterEggs.flatMap((egg) => [...Object.keys(egg.moves ?? {}), ...(egg.signature ? [egg.signature] : [])])
+  ];
+  for (const move of named) assert.ok(danceMoveNames.includes(move), `unknown move "${move}"`);
+});
+
+test("genres pick a style", () => {
+  const profile = (genres, artist = "Someone", title = "Something") => getDanceProfile({ title, artist, genres });
+  assert.match(profile(["Rap/Hip Hop"]).label, /^Hip-hop/);
+  assert.match(profile(["Brazilian Music"]).label, /^Brazilian/);
+  assert.match(profile(["Rock"]).label, /^Rock/);
+  assert.match(profile(["Rock"], "Metallica").label, /^Metal/);
+  assert.match(profile(["Asian Music"]).label, /^K-pop/);
+  assert.match(profile(["Films/Games"]).label, /^Classical/);
+  assert.equal(profile([]).label, "");
+  assert.equal(profile(["Rock"]).weights.headbang, 4);
+});
+
+test("easter eggs win and bring their signature dance", () => {
+  const ymca = getDanceProfile({ title: "Y.M.C.A.", artist: "Village People", genres: ["Pop"] });
+  assert.equal(ymca.signature, "ymca");
+  assert.match(ymca.label, /Easter egg/);
+  assert.equal(getDanceProfile({ title: "Never Gonna Give You Up", artist: "Rick Astley", genres: [] }).signature, "rickroll");
+  const tonyHawk = getDanceProfile({ title: "Superman", artist: "Goldfinger", genres: ["Rock"] });
+  assert.equal(tonyHawk.travel.skate, 10);
+  assert.equal(tonyHawk.weights.headbang, 4, "genre weights still apply under an easter egg");
+});

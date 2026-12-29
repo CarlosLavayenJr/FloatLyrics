@@ -14,7 +14,10 @@ declare global {
       controlSpotify: (action: "previous" | "playPause" | "next") => Promise<boolean>;
       getSpotifyVolume: () => Promise<number | null>;
       setSpotifyVolume: (volume: number) => Promise<boolean>;
-      getTrackTempo: (query: { title: string; artist: string; durationMs: number }) => Promise<number | null>;
+      getTrackInfo: (query: { title: string; artist: string; durationMs: number }) => Promise<{
+        bpm: number | null;
+        genres: string[];
+      } | null>;
       openSpotifyAuthWindow: (authUrl: string) => Promise<void>;
       onSpotifyCallback: (callback: (callbackUrl: string) => void) => () => void;
     };

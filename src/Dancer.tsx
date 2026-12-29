@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { createAmbience, type AmbienceView } from "./ambience";
+import type { DanceProfile } from "./danceStyles";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
 import type { SpotifyPlayback } from "./lib/spotify";
 import {
@@ -7,8 +8,12 @@ import {
   blendPoses,
   getDancePose,
   getPhraseHeadphones,
+  getPropReveal,
   getStickDrawing,
   getTravelFraction,
+  getTravelPlan,
+  getTravelProps,
+  projectPropPoint,
   phraseBeats,
   restPose,
   smoothStep
@@ -38,6 +43,7 @@ const headphonesChangeMs = 1100;
 const svgNamespace = "http://www.w3.org/2000/svg";
 
 type StickFigure = {
+  props: SVGPathElement;
   group: SVGGElement;
   shadow: SVGPathElement;
   thin: SVGPathElement;
@@ -50,6 +56,7 @@ type DancerProps = {
   playback: SpotifyPlayback | null;
   playbackUpdatedAt: number;
   syncAdjustmentMs: number;
+  profile: DanceProfile;
   controlsRef: RefObject<HTMLElement | null>;
 };
 
@@ -63,6 +70,7 @@ export default function Dancer({
   playback,
   playbackUpdatedAt,
   syncAdjustmentMs,
+  profile,
   controlsRef
 }: DancerProps) {
   const stage = useRef<HTMLDivElement | null>(null);
@@ -74,8 +82,8 @@ export default function Dancer({
   const ambienceStrokes = useRef<SVGPathElement | null>(null);
   const ambienceFills = useRef<SVGPathElement | null>(null);
   const boilNoise = useRef<SVGFETurbulenceElement | null>(null);
-  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs });
-  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs };
+  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile });
+  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile };
 
   useEffect(() => {
     const stageElement = stage.current;
@@ -110,6 +118,10 @@ export default function Dancer({
     let head: AmbienceView["head"] = null;
     let notesFromHeadphones = false;
     let layerOpacity = 0.5;
+    let motion: AmbienceView["motion"] = null;
+    let sparks: AmbienceView["sparks"] = null;
+    let lastFigureX: number | null = null;
+    let velocityX = 0;
 
     function measure() {
       width = measuredStage.clientWidth;
@@ -129,6 +141,9 @@ export default function Dancer({
       svg.setAttribute("viewBox", `0 0 ${Math.max(1, width)} ${Math.max(1, height)}`);
       if (figure) return;
 
+      const props = document.createElementNS(svgNamespace, "path");
+      props.classList.add("stick-props");
+      svg.appendChild(props);
       const group = document.createElementNS(svgNamespace, "g");
       const shadow = document.createElementNS(svgNamespace, "path");
       const thin = document.createElementNS(svgNamespace, "path");
@@ -137,7 +152,7 @@ export default function Dancer({
       thick.classList.add("stick-thick");
       group.append(shadow, thin, thick);
       svg.appendChild(group);
-      figure = { group, shadow, thin, thick };
+      figure = { props, group, shadow, thin, thick };
     }
 
     function getProgressMs(deltaMs: number) {
@@ -180,7 +195,7 @@ export default function Dancer({
       return { x: start + (end - start) * travel, opacity: 0.5, facing };
     }
 
-    function renderMono(beat: number, down: number, sway: number) {
+    function renderMono(beat: number, down: number, sway: number, deltaMs: number) {
       const rig = monoRig.current;
       const arm = monoArm.current;
       if (!rig || !arm) return;
@@ -213,6 +228,7 @@ export default function Dancer({
         scale: figureHeight / 150
       };
       notesFromHeadphones = headphones > 0.8 && energy > 0.6;
+      trackMotion(placement.x, head.y, deltaMs);
       rig.style.transform =
         `translate(${placement.x - figureWidth / 2}px, ${floorY - figureHeight - lift}px) ` +
         `rotate(${tilt}deg) scale(${facing * squashX}, ${squashY})`;
@@ -229,7 +245,55 @@ export default function Dancer({
         : `rotate(${-up * 34 * energy}deg)`;
     }
 
-    function renderStick(beat: number, bpm: number, seed: string, isIdle: boolean) {
+    // Sketches the trip's props in stage pixels, revealing the lines in order as if drawn by hand.
+    function drawProps(
+      lines: ReturnType<typeof getTravelProps>,
+      reveal: number,
+      startX: number,
+      direction: 1 | -1,
+      scale: number
+    ) {
+      if (lines.length === 0 || reveal <= 0) return "";
+      const projected = lines.map((line) =>
+        line.map((point) => {
+          const { along, up } = projectPropPoint(point);
+          return { x: startX + direction * along * scale, y: floorY - up * scale };
+        })
+      );
+      const total = projected.reduce(
+        (sum, line) => sum + line.slice(1).reduce((length, point, index) =>
+          length + Math.hypot(point.x - line[index].x, point.y - line[index].y), 0),
+        0
+      );
+      let budget = total * reveal;
+      const parts: string[] = [];
+      for (const line of projected) {
+        if (budget <= 0) break;
+        let part = `M${line[0].x.toFixed(1)} ${line[0].y.toFixed(1)}`;
+        for (let index = 1; index < line.length && budget > 0; index += 1) {
+          const from = line[index - 1];
+          const to = line[index];
+          const length = Math.hypot(to.x - from.x, to.y - from.y);
+          const amount = Math.min(1, budget / (length || 1));
+          budget -= length;
+          part += ` L${(from.x + (to.x - from.x) * amount).toFixed(1)} ${(from.y + (to.y - from.y) * amount).toFixed(1)}`;
+        }
+        parts.push(part);
+      }
+      return parts.join(" ");
+    }
+
+    // Speed of the dancer across the screen drives the wind streaks behind him.
+    function trackMotion(x: number, top: number, deltaMs: number) {
+      if (lastFigureX !== null && deltaMs > 0) {
+        const instant = (x - lastFigureX) / deltaMs;
+        velocityX += (instant - velocityX) * Math.min(1, deltaMs / 120);
+      }
+      lastFigureX = x;
+      motion = { x, top, bottom: floorY, vx: velocityX };
+    }
+
+    function renderStick(beat: number, bpm: number, seed: string, isIdle: boolean, deltaMs: number) {
       if (!figure) return;
 
       const isSide = width / Math.max(1, height) >= sideLayoutAspect;
@@ -249,20 +313,26 @@ export default function Dancer({
 
       let x = isSide ? sideX(side) : width / 2;
       let travel: { direction: 1 | -1; distance: number } | undefined;
+      let propsPath = "";
       if (trip && isSide) {
         const to: -1 | 1 = trip.from === -1 ? 1 : -1;
         const start = sideX(trip.from);
         const end = sideX(to);
-        x = start + (end - start) * getTravelFraction(beat - phrase * phraseBeats);
+        const phraseBeat = beat - phrase * phraseBeats;
         travel = { direction: to, distance: Math.abs(end - start) / scale };
+        const plan = getTravelPlan(seed, phrase, travel.distance, live.current.profile);
+        x = start + (end - start) * getTravelFraction(phraseBeat, plan);
+        propsPath = drawProps(getTravelProps(plan, travel.distance), getPropReveal(phraseBeat), start, to, scale);
       }
+      figure.props.setAttribute("d", propsPath);
 
       // Headphones come on and off between moves, and always come off when the music stops.
-      const phraseHeadphones = getPhraseHeadphones(seed, beat, bpm, isTravelPhrase);
+      const { profile: danceProfile } = live.current;
+      const phraseHeadphones = getPhraseHeadphones(seed, beat, bpm, isTravelPhrase, danceProfile);
       const worn = headphones * phraseHeadphones.worn;
       const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
 
-      const pose = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel), energy), wind);
+      const pose = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile), energy), wind);
       const drawing = getStickDrawing(pose, worn, reach);
       figure.shadow.setAttribute("d", drawing.shadow);
       figure.shadow.style.opacity = String(drawing.shadowOpacity);
@@ -275,8 +345,13 @@ export default function Dancer({
       );
       layerOpacity = isSide ? 0.55 : 0.18;
       figure.group.style.opacity = String(layerOpacity);
+      figure.props.style.opacity = String(layerOpacity);
       head = { x: originX + drawing.head.x * scale, y: floorY + drawing.head.y * scale, scale };
       notesFromHeadphones = worn > 0.8 && !isIdle;
+      trackMotion(originX, head.y, deltaMs);
+      sparks = pose.grind > 0.5
+        ? { x: originX + pose.boardX * scale, y: floorY - (pose.boardLift - 4) * scale }
+        : null;
     }
 
     function frame(now: number) {
@@ -318,7 +393,7 @@ export default function Dancer({
 
       // Ambient events use last frame's head position; their wind pushes this frame's pose.
       if (!reducedMotion && ambienceStrokePath && ambienceFillPath && ambienceLayer) {
-        const scene = ambience.update(now, { width, height, floorY, head, notesFromHeadphones });
+        const scene = ambience.update(now, { width, height, floorY, head, notesFromHeadphones, motion, sparks });
         wind = scene.wind;
         ambienceStrokePath.setAttribute("d", scene.strokes);
         ambienceFillPath.setAttribute("d", scene.fills);
@@ -328,8 +403,8 @@ export default function Dancer({
       const down = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
       const sway = Math.cos(Math.PI * beat);
       const seed = currentPlayback ? `${currentPlayback.title}|${currentPlayback.artist}` : "idle";
-      if (kind === "mono") renderMono(beat, down, sway);
-      else renderStick(beat, currentGrid.bpm, seed, !isDancing);
+      if (kind === "mono") renderMono(beat, down, sway, deltaMs);
+      else renderStick(beat, currentGrid.bpm, seed, !isDancing, deltaMs);
     }
 
     const resizeObserver = new ResizeObserver(measure);

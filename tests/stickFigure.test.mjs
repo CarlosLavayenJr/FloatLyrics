@@ -3,14 +3,17 @@ import test from "node:test";
 import {
   danceMoveNames,
   getDancePose,
-  getGait,
   getMovePose,
   getStickDrawing,
   getTravelFraction,
   getTravelPose,
+  getTravelProps,
   phraseBeats,
   trickNames
 } from "../.test-build/stickFigure.js";
+
+const skipPlan = { mode: "skip", spot: "plain", skipsPerBeat: 2, barMoves: 7 };
+const barsPlan = { mode: "bars", spot: "plain", skipsPerBeat: 0, barMoves: 7 };
 
 function assertFinitePath(path, label) {
   const numbers = path.match(/-?\d+(\.\d+)?|NaN|Infinity/g) ?? [];
@@ -63,31 +66,69 @@ test("moves hand over cleanly at phrase boundaries", () => {
   }
 });
 
-test("the stance foot stays planted while walking across the screen", () => {
-  const travel = { direction: 1, distance: 260 };
-  const gait = getGait(travel.distance);
+test("the planted foot stays put while skipping across the screen", () => {
+  const travel = { direction: 1, distance: 300 };
   let previous = null;
   let checked = 0;
-  for (let beat = 2.2; beat < 5.8; beat += 0.02) {
-    const pose = getTravelPose("walk", beat, travel);
-    const bodyX = getTravelFraction(beat) * travel.distance;
-    const footWorldX = bodyX + pose.leftFootZ;
-    if (previous && pose.leftFootLift === 0 && previous.lift === 0) {
-      assert.ok(Math.abs(footWorldX - previous.x) < 0.05, `left foot slid at beat ${beat.toFixed(2)}`);
-      checked += 1;
+  for (let beat = 2.01; beat < 5.99; beat += 0.01) {
+    const pose = getTravelPose(beat, travel, "preview", skipPlan);
+    const bodyX = getTravelFraction(beat, skipPlan) * travel.distance;
+    for (const side of ["left", "right"]) {
+      const footX = bodyX + pose[`${side}FootZ`];
+      const grounded = pose[`${side}FootLift`] === 0 && pose.airY === 0;
+      const key = `${side}`;
+      if (previous?.[key]?.grounded && grounded) {
+        assert.ok(Math.abs(footX - previous[key].x) < 0.05, `${side} foot slid at beat ${beat.toFixed(2)}`);
+        checked += 1;
+      }
+      previous = { ...previous, [key]: { x: footX, grounded } };
     }
-    previous = { x: footWorldX, lift: pose.leftFootLift };
   }
-  assert.ok(checked > 20, "expected stance frames to check");
-  assert.ok(gait.cycle > 0);
+  assert.ok(checked > 40, "expected planted frames to check");
 });
 
-test("walking turns side-on and comes back to face the camera", () => {
+test("skipping lands on the beat", () => {
   const travel = { direction: -1, distance: 300 };
-  assert.ok(Math.abs(getTravelPose("walk", 4, travel).yaw + Math.PI / 2) < 1e-6);
-  assert.ok(Math.abs(getTravelPose("walk", 7.5, travel).yaw) < 1e-9);
-  assert.equal(getTravelFraction(1), 0);
-  assert.equal(getTravelFraction(7), 1);
+  for (let beat = 2.5; beat < 6; beat += 0.5) {
+    assert.equal(getTravelPose(beat, travel, "preview", skipPlan).airY, 0, `airborne on beat ${beat}`);
+  }
+  assert.ok(Math.abs(getTravelPose(4, travel, "preview", skipPlan).yaw + Math.PI / 2) < 1e-6);
+});
+
+test("monkey bars: both hands stay on the bars while he crosses", () => {
+  const travel = { direction: 1, distance: 280 };
+  for (let beat = 2; beat < 6.5; beat += 0.05) {
+    const pose = getTravelPose(beat, travel, "preview", barsPlan);
+    assert.equal(pose.leftGrip, 1);
+    assert.equal(pose.rightGrip, 1);
+    assert.ok(pose.airY > 20, "hanging above the floor");
+  }
+  assert.equal(getTravelFraction(2, barsPlan), 0);
+  assert.equal(getTravelFraction(6.5, barsPlan), 1);
+  assert.ok(getTravelProps(barsPlan, travel.distance).length >= barsPlan.barMoves + 1);
+});
+
+test("rails and kickers come with props, plain skating does not", () => {
+  const plan = (spot) => ({ mode: "skate", spot, skipsPerBeat: 0, barMoves: 5 });
+  assert.equal(getTravelProps(plan("plain"), 400).length, 0);
+  assert.ok(getTravelProps(plan("rail"), 400).length > 0);
+  assert.ok(getTravelProps(plan("kicker"), 400).length > 0);
+  for (const spot of ["plain", "rail", "kicker"]) {
+    for (let beat = 0; beat < 8; beat += 0.05) {
+      const drawing = getStickDrawing(getTravelPose(beat, { direction: 1, distance: 400 }, "p", plan(spot)), 1, 0);
+      assertFinitePath(drawing.thin, `${spot} @ ${beat}`);
+    }
+  }
+});
+
+test("travel phrases hand over cleanly too", () => {
+  const travel = { direction: 1, distance: 300 };
+  for (let phrase = 1; phrase < 40; phrase += 1) {
+    const boundary = phrase * phraseBeats;
+    const before = getStickDrawing(getDancePose(`Song ${phrase}`, boundary - 0.01, 120, false, travel), 1, 0);
+    const after = getStickDrawing(getDancePose(`Song ${phrase}`, boundary + 0.01, 120, false, travel), 1, 0);
+    assert.ok(maxJointJump(before, after) < 1.5, `jump at travel phrase ${phrase}`);
+  }
 });
 
 test("move choice is deterministic per song", () => {
