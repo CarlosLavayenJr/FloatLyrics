@@ -40,6 +40,8 @@ import {
 } from "./lib/spotify";
 import { formatTime, getActiveLyricIndex, getLyrics, type LyricLine } from "./lib/lyrics";
 import { getLyricSyncTrackKey } from "./lib/lyricTiming";
+import { buildBeatGrid } from "./lib/beat";
+import Dancer, { hasMonoArt, type BuddyKind } from "./Dancer";
 import { romanizeLyrics } from "./lib/romanize";
 import {
   defaultTheme,
@@ -70,6 +72,13 @@ const mockLyrics = [
 
 const playbackTickMs = 250;
 const fontScaleStorageKey = "floatlyrics.font-scale";
+const buddyStorageKey = "floatlyrics.buddy";
+const buddyOptions: Array<{ id: BuddyKind; label: string; title: string }> = [
+  { id: "off", label: "Off", title: "No dancer" },
+  ...(hasMonoArt ? [{ id: "mono" as const, label: "Mono", title: "Mono dances along" }] : []),
+  { id: "stick", label: "Stick", title: "A hand-drawn stick figure dances along" },
+  { id: "crew", label: "Crew", title: "A row of stick figures; more join as the window widens" }
+];
 const lyricSyncStorageKey = "floatlyrics.lyric-sync-adjustments.v1";
 const minimumFontScale = 70;
 const maximumFontScale = 160;
@@ -88,6 +97,16 @@ function getStoredFontScale() {
   } catch {
     return 100;
   }
+}
+
+function getStoredBuddy(): BuddyKind {
+  try {
+    const value = localStorage.getItem(buddyStorageKey);
+    if (buddyOptions.some((option) => option.id === value)) return value as BuddyKind;
+  } catch {
+    // Fall through to the default dancer.
+  }
+  return hasMonoArt ? "mono" : "stick";
 }
 
 function getStoredLyricSyncAdjustments() {
@@ -208,6 +227,8 @@ function App() {
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [fontScale, setFontScale] = useState(getStoredFontScale);
   const [theme, setTheme] = useState<ThemeSettings>(getStoredTheme);
+  const [buddy, setBuddy] = useState<BuddyKind>(getStoredBuddy);
+  const [trackBpm, setTrackBpm] = useState<number | null>(null);
   const [isSpotifyConnected, setIsSpotifyConnected] = useState(() => Boolean(getStoredTokens()));
   const [spotifyStatus, setSpotifyStatus] = useState("Spotify not connected");
   const [playback, setPlayback] = useState<SpotifyPlayback | null>(null);
@@ -257,6 +278,10 @@ function App() {
   );
 
   const hasSyncedLyrics = lyrics.length > 0;
+  const beatGrid = useMemo(() => buildBeatGrid(trackBpm, lyrics), [trackBpm, lyrics]);
+  const tempoLabel = playback && beatGrid.source !== "default"
+    ? `${Math.round(beatGrid.songBpm)} BPM`
+    : "";
   const hasPlaybackContext = isSpotifyConnected || Boolean(playback);
   const canRetryLyrics = Boolean(playback) && !hasSyncedLyrics && !isLyricsLoading;
   const currentLyricText =
@@ -299,6 +324,36 @@ function App() {
       // Preference persistence should not block font resizing.
     }
   }, [fontScale]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(buddyStorageKey, buddy);
+    } catch {
+      // The dancer still works without a remembered choice.
+    }
+  }, [buddy]);
+
+  useEffect(() => {
+    setTrackBpm(null);
+    if (!playback || !window.floatLyrics?.getTrackTempo) return;
+
+    let isCancelled = false;
+    void window.floatLyrics.getTrackTempo({
+      title: playback.title,
+      artist: playback.artist,
+      durationMs: playback.duration_ms
+    })
+      .then((bpm) => {
+        if (!isCancelled) setTrackBpm(bpm);
+      })
+      .catch(() => {
+        // Without a BPM the dancer falls back to lyric timing.
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [playback?.title, playback?.artist, playback?.duration_ms]);
 
   useEffect(() => {
     try {
@@ -865,6 +920,14 @@ function App() {
       style={themeStyle}
     >
       <section className="drag-region" aria-label="Draggable lyric overlay">
+        <Dancer
+          kind={buddy}
+          grid={beatGrid}
+          playback={playback}
+          playbackUpdatedAt={playbackUpdatedAt}
+          syncAdjustmentMs={lyricSyncAdjustmentMs}
+          controlsRef={controlsPanel}
+        />
         <div className="top-bar">
           <div className="window-chrome" aria-label="Window controls">
             <button
@@ -909,6 +972,15 @@ function App() {
                 {showTimer && (
                   <div className="track-detail">
                     <span>{playback ? progressLabel : spotifyStatus}</span>
+                    {tempoLabel && (
+                      <span
+                        title={beatGrid.source === "deezer"
+                          ? "Tempo from Deezer"
+                          : "Tempo estimated from lyric timing"}
+                      >
+                        {tempoLabel}
+                      </span>
+                    )}
                   </div>
                 )}
               </>
@@ -1217,6 +1289,20 @@ function App() {
                     </button>
                   </div>
                 )}
+              </div>
+              <div className="control-group" data-fit-item data-fit-priority="5" role="group" aria-label="Dancing buddy">
+                <span className="control-label">Buddy</span>
+                {buddyOptions.map((option) => (
+                  <button
+                    type="button"
+                    key={option.id}
+                    className={buddy === option.id ? "active" : ""}
+                    title={option.title}
+                    onClick={() => setBuddy(option.id)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
               </div>
               <div className="control-group" data-fit-item data-fit-priority="6" role="group" aria-label="Lyric display">
                 <span className="control-label">Lyrics</span>
