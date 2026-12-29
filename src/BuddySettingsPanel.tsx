@@ -66,6 +66,21 @@ export default function BuddySettingsPanel({
         />
       </label>
 
+      <label className="background-strength-field" title="Higher is smoother but uses more CPU. On battery he stays at 20.">
+        <span>Smoothness</span>
+        <output>{settings.fps} fps</output>
+        <input
+          type="range"
+          min="20"
+          max="60"
+          step="10"
+          value={settings.fps}
+          style={rangeStyle(((settings.fps - 20) / 40) * 100)}
+          aria-label={`Smoothness ${settings.fps} frames a second`}
+          onChange={(event) => onChange({ fps: Number(event.target.value) })}
+        />
+      </label>
+
       <div className="buddy-toggles">
         {toggles.map((toggle) => (
           <label className="buddy-toggle" key={toggle.key} title={toggle.hint}>

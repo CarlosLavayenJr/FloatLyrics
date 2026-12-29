@@ -237,6 +237,7 @@ function App() {
   const [showBuddySettings, setShowBuddySettings] = useState(false);
   const [buddySettings, setBuddySettings] = useState<BuddySettings>(getStoredBuddySettings);
   const [albumColor, setAlbumColor] = useState<string | null>(null);
+  const [cpuUsage, setCpuUsage] = useState<number | null>(null);
   const [buddyStats, setBuddyStats] = useState<Array<{ label: string; value: string }>>([]);
   const [listenStatus, setListenStatus] = useState("Off");
   const [weatherStatus, setWeatherStatus] = useState("Off");
@@ -522,6 +523,36 @@ function App() {
       window.clearInterval(volumePollTimer);
     };
   }, [showControls, Boolean(playback)]);
+
+  // The app's CPU use, shown while the controls are, so the smoothness setting's cost is visible.
+  useEffect(() => {
+    const getCpuUsage = window.floatLyrics?.getCpuUsage;
+    if (!showControls || !getCpuUsage) {
+      setCpuUsage(null);
+      return;
+    }
+    let isCancelled = false;
+    let isFirstReading = true;
+    async function refreshCpu() {
+      try {
+        const usage = await getCpuUsage?.();
+        if (isFirstReading) {
+          isFirstReading = false;
+          return;
+        }
+        if (!isCancelled && typeof usage === "number") setCpuUsage(usage);
+      } catch {
+        // Only a readout.
+      }
+    }
+    // The first reading covers no time at all, so it's skipped.
+    void refreshCpu();
+    const cpuTimer = window.setInterval(refreshCpu, 2000);
+    return () => {
+      isCancelled = true;
+      window.clearInterval(cpuTimer);
+    };
+  }, [showControls]);
 
   useLayoutEffect(() => {
     const container = lyricsContainer.current;
@@ -1117,6 +1148,11 @@ function App() {
                     )}
                     {genreLabel && (
                       <span title={danceProfile.label || "Genre from Deezer"}>{genreLabel}</span>
+                    )}
+                    {showControls && cpuUsage !== null && (
+                      <span title="CPU used by FloatLyrics, as a share of one core (like Activity Monitor)">
+                        CPU {cpuUsage}%
+                      </span>
                     )}
                   </div>
                 )}

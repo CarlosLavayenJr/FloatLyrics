@@ -796,10 +796,11 @@ export default function Dancer({
       animationFrame = window.requestAnimationFrame(frame);
       const rawDelta = Math.min(100, now - lastFrameAt);
       lastFrameAt = now;
-      // Drawn at 30 frames a second (20 on battery): plenty for a hand-drawn look, and it halves
-      // or quarters the work on 60 and 120 Hz screens.
+      // Drawn at the smoothness setting (30 frames a second by default, 20 on battery): plenty
+      // for a hand-drawn look, and far less work than every frame of a 60 or 120 Hz screen.
       pendingDelta += rawDelta;
-      if (pendingDelta < (onBattery.current ? 48 : 31)) return;
+      const fps = onBattery.current ? Math.min(20, live.current.settings.fps) : live.current.settings.fps;
+      if (pendingDelta < 1000 / fps - 2) return;
       frameCount += 1;
       const deltaMs = Math.min(100, pendingDelta);
       pendingDelta = 0;

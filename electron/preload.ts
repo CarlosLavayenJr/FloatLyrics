@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("floatLyrics", {
   controlSpotify: (action: "previous" | "playPause" | "next") =>
     ipcRenderer.invoke("spotify:system-control", action),
   getSpotifyVolume: () => ipcRenderer.invoke("spotify:get-volume"),
+  getCpuUsage: () => ipcRenderer.invoke("app:cpu"),
   setSpotifyVolume: (volume: number) => ipcRenderer.invoke("spotify:set-volume", volume),
   getTrackInfo: (query: { title: string; artist: string; durationMs: number }) =>
     ipcRenderer.invoke("music:get-track-info", query),

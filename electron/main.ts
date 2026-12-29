@@ -506,6 +506,11 @@ ipcMain.handle("spotify:get-system-playback", async (): Promise<SystemSpotifyPla
   }
 });
 
+// CPU used by all of the app's processes, as a percentage of one core (like Activity Monitor).
+ipcMain.handle("app:cpu", () =>
+  Math.round(app.getAppMetrics().reduce((total, metric) => total + metric.cpu.percentCPUUsage, 0))
+);
+
 ipcMain.handle("capture:mode", (_event, mode: unknown) => {
   captureMode = mode === "listen" ? "listen" : "clip";
 });

@@ -20,6 +20,8 @@ export type BuddySettings = {
   scenery: boolean;
   /** 0 is chill (smaller moves, rarer events), 100 is chaotic. */
   chaos: number;
+  /** Frames drawn a second, 20 to 60: smoother costs more CPU. Battery caps it at 20. */
+  fps: number;
   /** Listen to the system audio for the real beat and loudness (needs Screen Recording access). */
   listen: boolean;
   /** Mirror the real weather where you are. */
@@ -41,6 +43,7 @@ export const defaultBuddySettings: BuddySettings = {
   albumColors: true,
   scenery: true,
   chaos: 50,
+  fps: 30,
   listen: false,
   localWeather: false,
   city: "",
@@ -60,6 +63,7 @@ export function sanitizeBuddySettings(value: unknown): BuddySettings {
     }
   }
   settings.chaos = Math.min(100, Math.max(0, Math.round(settings.chaos)));
+  settings.fps = Math.min(60, Math.max(20, Math.round(settings.fps / 10) * 10));
   settings.city = settings.city.slice(0, 80);
   if (!hatChoices.includes(settings.hat)) settings.hat = "auto";
   return settings;

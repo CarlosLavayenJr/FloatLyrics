@@ -13,6 +13,7 @@ declare global {
       getSystemPlayback: () => Promise<SpotifyPlayback | null>;
       controlSpotify: (action: "previous" | "playPause" | "next") => Promise<boolean>;
       getSpotifyVolume: () => Promise<number | null>;
+      getCpuUsage?: () => Promise<number>;
       setSpotifyVolume: (volume: number) => Promise<boolean>;
       getTrackInfo: (query: { title: string; artist: string; durationMs: number }) => Promise<{
         bpm: number | null;
