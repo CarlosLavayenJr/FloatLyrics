@@ -173,3 +173,19 @@ test("guitars are drawn with the hands on them", () => {
   assert.equal(getMovePose("electric-guitar", 1).guitarKind, 2);
   assert.equal(getMovePose("bounce", 1).guitarShow, 0);
 });
+
+test("activities draw their props and face the open side", () => {
+  for (const name of ["shadow-boxing", "basketball", "football", "keepy-uppy", "jump-rope", "breakdance", "criminal-lean"]) {
+    for (const room of [1, -1]) {
+      for (let beat = 0; beat < 8; beat += 0.1) {
+        assertFinitePath(getStickDrawing(getMovePose(name, beat, "p", room), 1, 0).thin, `${name} @ ${beat} room ${room}`);
+      }
+    }
+  }
+  assert.ok(getMovePose("basketball", 2, "p", 1).hoopX > 0);
+  assert.ok(getMovePose("basketball", 2, "p", -1).hoopX < 0, "hoop goes on the open side");
+  assert.ok(getMovePose("football", 4, "p", -1).ballX < 0, "throw goes to the open side");
+  const shot = getMovePose("basketball", 3.7, "p", 1);
+  assert.equal(shot.leftOnBall, 1);
+  assert.equal(shot.rightOnBall, 1);
+});

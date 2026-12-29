@@ -334,7 +334,7 @@ export default function Dancer({
       const worn = headphones * phraseHeadphones.worn;
       const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
 
-      const target = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile), energy), wind);
+      const target = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile, isSide && side === 1 ? -1 : 1), energy), wind);
       const pose = reducedMotion ? target : poseSpring.update(target, deltaMs);
       const drawing = getStickDrawing(pose, worn, reach);
       figure.shadow.setAttribute("d", drawing.shadow);

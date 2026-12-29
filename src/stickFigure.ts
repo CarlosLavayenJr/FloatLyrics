@@ -58,6 +58,8 @@ export type Pose = {
   grind: number;
   /** Whole-body roll in the frontal plane around the middle of the body (cartwheels). */
   bodyRoll: number;
+  /** Whole-body forward tip from the ankles (the Smooth Criminal lean). */
+  tilt: number;
   /** Head turn relative to the body: positive looks towards his own right (screen right). */
   headYaw: number;
   /** 0..1: how firmly each foot is planted on the deck, following its tilt and height. */
@@ -75,6 +77,26 @@ export type Pose = {
   strum: number;
   /** 0..1: how much the strumming hand stays on the strings (windmills let go). */
   strumHold: number;
+  /** A ball for activities: 1 basketball, 2 football, 3 soccer ball. */
+  ballShow: number;
+  ballKind: number;
+  /** 0: ball position is in the body frame (held); 1: in the world, relative to where he stands. */
+  ballFrame: number;
+  ballX: number;
+  ballY: number;
+  ballZ: number;
+  /** Seam rotation, or for a thrown football the angle of its flight. */
+  ballSpin: number;
+  leftOnBall: number;
+  rightOnBall: number;
+  /** A basketball hoop at hoopX (world, relative to where he stands) with its rim at hoopY. */
+  hoopShow: number;
+  hoopX: number;
+  hoopY: number;
+  hoopSwish: number;
+  /** A skipping rope; one full turn per unit of ropePhase. */
+  ropeShow: number;
+  ropePhase: number;
 };
 
 export type Travel = {
@@ -86,6 +108,8 @@ export type Travel = {
 
 type MoveContext = {
   seed: string;
+  /** +1 when there is more room to his right (screen right), -1 to his left. */
+  room: 1 | -1;
   phrase: number;
   /** Beats since the song's beat grid started. */
   beat: number;
@@ -158,6 +182,7 @@ export const restPose: Pose = {
   rightGrip: 0,
   grind: 0,
   bodyRoll: 0,
+  tilt: 0,
   headYaw: 0,
   leftFootOnBoard: 0,
   rightFootOnBoard: 0,
@@ -166,7 +191,22 @@ export const restPose: Pose = {
   guitarNeck: 0,
   fret: 0.3,
   strum: 0,
-  strumHold: 1
+  strumHold: 1,
+  ballShow: 0,
+  ballKind: 1,
+  ballFrame: 0,
+  ballX: 0,
+  ballY: 0,
+  ballZ: 0,
+  ballSpin: 0,
+  leftOnBall: 0,
+  rightOnBall: 0,
+  hoopShow: 0,
+  hoopX: 0,
+  hoopY: 0,
+  hoopSwish: 0,
+  ropeShow: 0,
+  ropePhase: 0
 };
 
 function clamp01(value: number) {
@@ -233,7 +273,12 @@ function mirrorPose(pose: Pose): Pose {
     bodyRoll: -pose.bodyRoll,
     headYaw: -pose.headYaw,
     leftFootOnBoard: pose.rightFootOnBoard,
-    rightFootOnBoard: pose.leftFootOnBoard
+    rightFootOnBoard: pose.leftFootOnBoard,
+    ballX: -pose.ballX,
+    ballSpin: Math.round(pose.ballKind) === 2 ? Math.PI - pose.ballSpin : -pose.ballSpin,
+    leftOnBall: pose.rightOnBall,
+    rightOnBall: pose.leftOnBall,
+    hoopX: -pose.hoopX
   };
 }
 
@@ -991,6 +1036,1041 @@ const moves: Move[] = [
       };
     }
   },
+  // ---- Hip-hop ----
+  {
+    name: "dougie",
+    weight: 0,
+    slowOk: true,
+    pose: ({ phraseBeat, down, sway }) => {
+      // Lean back, roll the shoulders, brush a hand over the head.
+      const pose: Pose = {
+        ...restPose,
+        lean: sway * 0.14,
+        pitch: -0.08,
+        hipX: -sway * 3,
+        hipDrop: 4 + down * 3,
+        headTilt: sway * 0.15,
+        headNod: down * 0.3,
+        rightArm: 2.3 + 0.25 * sway,
+        rightElbow: 1.7,
+        leftArm: 0.5 + 0.2 * sway,
+        leftElbow: 0.6
+      };
+      return phraseBeat >= 4 ? mirrorPose(pose) : pose;
+    }
+  },
+  {
+    name: "whip-nae-nae",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, phraseBeat, down }) => {
+      if (phraseBeat < 4) {
+        // Whip: step out, knee bent, snap the "wheel" on the beat.
+        const hit = snap(Math.cos(2 * Math.PI * beat), 3);
+        return {
+          ...restPose,
+          hipDrop: 8 + down * 3,
+          lean: -0.1 - 0.05 * hit,
+          rightArm: 1.15 - 0.25 * hit,
+          rightElbow: 1.3,
+          rightSwing: 0.8,
+          leftArm: 0.4,
+          leftElbow: 0.8,
+          rightFootX: 18,
+          headNod: down * 0.4,
+          headTilt: -0.1
+        };
+      }
+      // Nae nae: one arm up waving, slow sway.
+      const slow = Math.sin((Math.PI * beat) / 2);
+      return {
+        ...restPose,
+        hipX: slow * 7,
+        lean: -slow * 0.12,
+        hipDrop: 3 + down * 3,
+        rightArm: 2.7,
+        rightElbow: 0.3 * Math.sin(Math.PI * 2 * beat),
+        leftArm: 0.4,
+        leftElbow: 1.3,
+        headTilt: -slow * 0.2
+      };
+    }
+  },
+  {
+    name: "milly-rock",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, down, sway }) => {
+      // Arms rolling in circles while stepping side to side.
+      const roll = Math.PI * beat;
+      return {
+        ...restPose,
+        yaw: sway * 0.25,
+        hipX: sway * 6,
+        hipDrop: 3 + down * 4,
+        headNod: down * 0.3,
+        leftArm: 0.5 + 0.25 * Math.cos(roll),
+        rightArm: 0.5 + 0.25 * Math.cos(roll + Math.PI / 2),
+        leftElbow: 1.4,
+        rightElbow: 1.4,
+        leftSwing: 0.7 * Math.sin(roll),
+        rightSwing: 0.7 * Math.sin(roll + Math.PI / 2),
+        leftFootLift: Math.max(0, -sway) * 5,
+        rightFootLift: Math.max(0, sway) * 5
+      };
+    }
+  },
+  {
+    name: "griddy",
+    weight: 1,
+    slowOk: false,
+    pose: ({ beat, phraseBeat }) => {
+      const quick = 0.5 + 0.5 * Math.cos(4 * Math.PI * beat);
+      const glasses = Math.floor(phraseBeat) % 4 === 3 ? smoothStep((phraseBeat % 1) / 0.2) : 0;
+      // Heel-toe taps on the half beat, arms swinging hard.
+      const tap = Math.sin(2 * Math.PI * beat);
+      const run: Pose = {
+        ...restPose,
+        pitch: 0.15,
+        hipDrop: 8 + quick * 3,
+        headNod: 0.2,
+        leftFootZ: tap * 8,
+        rightFootZ: -tap * 8,
+        leftFootLift: Math.max(0, tap) * 5,
+        rightFootLift: Math.max(0, -tap) * 5,
+        leftArm: 0.2,
+        rightArm: 0.2,
+        leftElbow: 0.3,
+        rightElbow: 0.3,
+        leftSwing: -tap * 0.9,
+        rightSwing: tap * 0.9
+      };
+      // Every fourth beat, hands make glasses around the eyes.
+      return blendPoses(run, { ...run, leftArm: 2.0, leftElbow: 2.4, rightArm: 2.0, rightElbow: 2.4, leftSwing: 0.4, rightSwing: 0.4, pitch: 0 }, glasses);
+    }
+  },
+  {
+    name: "stanky-leg",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, down }) => {
+      // One knee circles while the hips sway.
+      const circle = 2 * Math.PI * beat;
+      const pose: Pose = {
+        ...restPose,
+        hipDrop: 6 + down * 2,
+        hipX: Math.cos(circle) * 3,
+        lean: -Math.cos(circle) * 0.06,
+        rightFootX: 12 + Math.cos(circle) * 5,
+        rightFootZ: Math.sin(circle) * 6,
+        rightFootLift: 3 + Math.sin(circle) * 2,
+        leftArm: 0.7,
+        leftElbow: 0.5,
+        rightArm: 0.9 + 0.2 * Math.cos(circle),
+        rightElbow: 0.4,
+        headNod: down * 0.3
+      };
+      return phraseBeat >= 4 ? mirrorPose(pose) : pose;
+    }
+  },
+  {
+    name: "breakdance",
+    weight: 0,
+    slowOk: false,
+    pose: ({ phraseBeat: t, sway, down }) => {
+      if (t < 3) {
+        // Toprock: crossing steps, arms opening and closing.
+        const cross = snap(sway, 2);
+        return {
+          ...restPose,
+          hipDrop: 6 + down * 3,
+          pitch: 0.1,
+          yaw: cross * 0.3,
+          leftFootX: cross > 0 ? 6 : -14,
+          rightFootX: cross < 0 ? -6 : 14,
+          leftFootZ: cross > 0 ? 8 : 0,
+          rightFootZ: cross < 0 ? 8 : 0,
+          leftArm: 0.9 + 0.5 * cross,
+          rightArm: 0.9 - 0.5 * cross,
+          leftElbow: 1.2,
+          rightElbow: 1.2,
+          headNod: down * 0.4
+        };
+      }
+      if (t < 3.6) {
+        // Drop: hands to the floor.
+        const drop = smoothStep((t - 3) / 0.5);
+        return { ...restPose, hipDrop: 30 * drop, pitch: 0.5 * drop, leftArm: 0.3, rightArm: 0.3, leftSwing: 0.9 * drop, rightSwing: 0.9 * drop };
+      }
+      // Headspin, legs in a V, then roll forward back onto the feet.
+      const spin = smoothStep((t - 3.6) / 3.2);
+      const invert = smoothStep((t - 3.6) / 0.35);
+      const comeUp = smoothStep((t - 6.8) / 0.7);
+      const roll = comeUp > 0 ? Math.PI + Math.PI * comeUp : Math.PI * invert;
+      return {
+        ...restPose,
+        bodyRoll: comeUp >= 1 ? 0 : roll,
+        yaw: t < 6.8 ? 2 * Math.PI * 4 * spin : 0,
+        airY: 7 * invert * (1 - comeUp),
+        leftFootX: -22,
+        rightFootX: 22,
+        leftArm: 1.4,
+        rightArm: 1.4,
+        leftElbow: 0.6,
+        rightElbow: 0.6
+      };
+    }
+  },
+  // ---- Electronic ----
+  {
+    name: "shuffle",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, down }) => {
+      // Cutting shapes: running-man hops with the toes swivelling, hands slicing across.
+      const half = Math.sin(2 * Math.PI * beat);
+      const swivel = Math.sin(4 * Math.PI * beat);
+      return {
+        ...restPose,
+        hipDrop: 5 + (0.5 + 0.5 * Math.cos(4 * Math.PI * beat)) * 4,
+        leftFootX: -10 + swivel * 5,
+        rightFootX: 10 + swivel * 5,
+        leftFootLift: Math.max(0, half) * 12,
+        rightFootLift: Math.max(0, -half) * 12,
+        leftFootZ: Math.max(0, half) * 6,
+        rightFootZ: Math.max(0, -half) * 6,
+        leftArm: 1.0,
+        rightArm: 1.0,
+        leftElbow: 1.6 + 0.5 * swivel,
+        rightElbow: 1.6 - 0.5 * swivel,
+        leftSwing: 0.5,
+        rightSwing: 0.5,
+        headNod: down * 0.4
+      };
+    }
+  },
+  {
+    name: "fist-pump",
+    weight: 1,
+    slowOk: false,
+    pose: ({ phraseBeat, down }) => {
+      const both = Math.floor(phraseBeat) % 4 === 3;
+      return {
+        ...restPose,
+        hipDrop: down * 7,
+        headNod: down * 0.6,
+        rightArm: 2.2 + down * 0.6,
+        rightElbow: 0.8 * (1 - down),
+        leftArm: both ? 2.2 + down * 0.6 : 0.7,
+        leftElbow: both ? 0.8 * (1 - down) : -1.2,
+        airY: both ? down * 6 : 0
+      };
+    }
+  },
+  {
+    name: "arm-wave",
+    weight: 1,
+    slowOk: true,
+    pose: ({ beat, down }) => {
+      // A popping wave rolls from one hand, through the shoulders, to the other and back.
+      const wave = Math.sin((Math.PI * beat) / 2) * 1.3;
+      const bump = (at: number) => Math.exp(-(((wave - at) / 0.35) ** 2));
+      return {
+        ...restPose,
+        hipDrop: down * 2,
+        leftArm: 1.5 + 0.45 * bump(-0.6),
+        leftElbow: 0.8 * bump(-1.1) - 0.3 * bump(-0.6),
+        rightArm: 1.5 + 0.45 * bump(0.6),
+        rightElbow: 0.8 * bump(1.1) - 0.3 * bump(0.6),
+        lean: 0.12 * (bump(0.2) - bump(-0.2)),
+        headTilt: 0.2 * (bump(0.1) - bump(-0.1))
+      };
+    }
+  },
+  {
+    name: "dj-scratch",
+    weight: 0,
+    slowOk: false,
+    needsHeadphones: true,
+    pose: ({ beat, phraseBeat, down }) => {
+      const pump = Math.floor(phraseBeat) % 4 === 3;
+      return {
+        ...restPose,
+        rightHandOnCup: 1,
+        hipDrop: down * 6,
+        headNod: down * 0.9,
+        headTilt: 0.15,
+        leftArm: pump ? 2.3 + down * 0.5 : 0.9,
+        leftElbow: pump ? 0.5 : 1.5,
+        leftSwing: pump ? 0 : 0.6,
+        leftForeSwing: pump ? 0 : 0.4 * Math.sin(6 * Math.PI * beat)
+      };
+    }
+  },
+  // ---- Pop, party and dad dances ----
+  {
+    name: "sprinkler",
+    weight: 1,
+    slowOk: true,
+    pose: ({ phraseBeat, down }) => {
+      // Tick, tick, tick across, then sweep back.
+      const ticks = phraseBeat < 6 ? Math.floor(phraseBeat * 2) / 12 : 1 - smoothStep((phraseBeat - 6) / 1.5);
+      return {
+        ...restPose,
+        yaw: -0.6 + 1.2 * ticks,
+        hipDrop: 3 + down * 2,
+        leftArm: 2.4,
+        leftElbow: 2.0,
+        leftSwing: -0.4,
+        rightArm: 1.5,
+        rightElbow: 0,
+        rightSwing: 0.6,
+        rightFootLift: phraseBeat < 6 ? Math.max(0, Math.sin(4 * Math.PI * phraseBeat)) * 3 : 0
+      };
+    }
+  },
+  {
+    name: "lawnmower",
+    weight: 0,
+    slowOk: true,
+    pose: ({ phraseBeat }) => {
+      // Bend over, yank the cord on each beat.
+      const pull = smoothStep((phraseBeat % 1) / 0.25) * (1 - smoothStep(((phraseBeat % 1) - 0.4) / 0.6));
+      return {
+        ...restPose,
+        yaw: 0.6,
+        pitch: 0.4 - 0.15 * pull,
+        hipDrop: 8,
+        leftArm: 0.5,
+        leftSwing: 0.7,
+        rightArm: lerp(0.3, 2.2, pull),
+        rightElbow: lerp(0.4, 0.2, pull),
+        rightSwing: lerp(0.8, -0.4, pull),
+        rightFootZ: -8,
+        leftFootZ: 6
+      };
+    }
+  },
+  {
+    name: "vogue",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat }) => {
+      // Strike a pose on every beat.
+      const frames: Pose[] = [
+        { ...restPose, leftArm: 2.2, leftElbow: 2.6, rightArm: 2.8, rightElbow: 0.3, headTilt: 0.3, hipX: 5 },
+        { ...restPose, leftArm: 2.0, leftElbow: 2.6, rightArm: 2.0, rightElbow: 2.6, headTilt: -0.2, yaw: 0.3 },
+        { ...restPose, leftArm: 1.57, leftElbow: 1.57, rightArm: 0.4, rightElbow: 1.57, headTilt: 0.25, hipX: -5 },
+        { ...restPose, rightArm: 3.0, rightElbow: 0.5, leftArm: 0.7, leftElbow: -1.2, headTilt: -0.3, yaw: -0.3 }
+      ];
+      const { previous, current, amount } = stepThrough(frames, phraseBeat, 0.2);
+      return { ...blendPoses(previous, current, amount), hipDrop: 2 + (0.5 + 0.5 * Math.cos(2 * Math.PI * beat)) * 2 };
+    }
+  },
+  {
+    name: "single-ladies",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, sway, down }) => {
+      const pop = snap(sway, 3);
+      const flip = Math.floor(phraseBeat) % 4 === 3 ? Math.sin(Math.PI * (phraseBeat % 1)) : 0;
+      return {
+        ...restPose,
+        hipX: pop * 7,
+        lean: -pop * 0.1,
+        hipDrop: 3 + down * 3,
+        leftArm: 0.7,
+        leftElbow: -1.2,
+        rightArm: 2.7 - 1.4 * flip,
+        rightElbow: 0.3,
+        rightForeSwing: 0.5 * Math.sin(4 * Math.PI * beat),
+        headTilt: pop * 0.15,
+        rightFootLift: Math.max(0, -pop) * 4
+      };
+    }
+  },
+  {
+    name: "hand-heart",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, sway, down }) => {
+      const part = Math.floor(phraseBeat / 2);
+      const base: Pose = { ...restPose, hipDrop: 2 + down * 3, headNod: down * 0.2 };
+      if (part === 0) return { ...base, rightArm: 2.2, rightElbow: 2.3, rightSwing: 0.3, headTilt: 0.25, hipX: 3 };
+      if (part === 1) return { ...base, leftArm: 2.8, leftElbow: 1.6, rightArm: 2.8, rightElbow: 1.6, headTilt: -0.1 };
+      if (part === 2) {
+        const point = snap(sway, 4);
+        return { ...base, rightArm: 1.6 + 0.4 * point, rightElbow: 0, leftArm: 1.6 - 0.4 * point, leftElbow: 0, yaw: point * 0.25, headTilt: point * 0.2 };
+      }
+      return { ...base, leftArm: 2.0, leftElbow: 2.6, rightArm: 2.0, rightElbow: 2.6, hipX: Math.sin(Math.PI * beat) * 5, headTilt: 0.2 };
+    }
+  },
+  {
+    name: "twist",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, phraseBeat }) => {
+      // Twisting down low and back up over the phrase.
+      const twist = Math.sin(2 * Math.PI * beat);
+      return {
+        ...restPose,
+        yaw: twist * 0.5,
+        hipDrop: 6 + 12 * (0.5 - 0.5 * Math.cos((Math.PI * phraseBeat) / 4)),
+        leftArm: 0.9 - 0.4 * twist,
+        rightArm: 0.9 + 0.4 * twist,
+        leftElbow: 1.4,
+        rightElbow: 1.4,
+        rightFootLift: phraseBeat > 4 ? Math.max(0, twist) * 4 : 0
+      };
+    }
+  },
+  {
+    name: "egyptian",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat }) => {
+      // Walk like an Egyptian: flat angular arms, head sliding on the beat.
+      const step = Math.sin(Math.PI * beat);
+      const pose: Pose = {
+        ...restPose,
+        yaw: 0.9,
+        leftArm: 1.57,
+        leftElbow: 1.57,
+        rightArm: 1.57,
+        rightElbow: -1.57,
+        headTilt: snap(Math.cos(Math.PI * beat), 3) * 0.2,
+        leftFootZ: step * 6,
+        rightFootZ: -step * 6,
+        leftFootLift: Math.max(0, step) * 3,
+        rightFootLift: Math.max(0, -step) * 3
+      };
+      return phraseBeat >= 4 ? mirrorPose(pose) : pose;
+    }
+  },
+  {
+    name: "chicken-dance",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, down }) => {
+      const part = Math.floor(phraseBeat / 2);
+      if (part === 0) {
+        // Beaks.
+        return { ...restPose, leftArm: 1.2, rightArm: 1.2, leftElbow: 1.5, rightElbow: 1.5, leftSwing: 0.9, rightSwing: 0.9, leftForeSwing: 0.3 * Math.sin(8 * Math.PI * beat), rightForeSwing: 0.3 * Math.sin(8 * Math.PI * beat) };
+      }
+      if (part === 1) {
+        // Wings.
+        const flap = 0.5 + 0.5 * Math.sin(8 * Math.PI * beat);
+        return { ...restPose, leftArm: 0.4 + flap * 0.8, rightArm: 0.4 + flap * 0.8, leftElbow: 2.6, rightElbow: 2.6 };
+      }
+      if (part === 2) {
+        // Tail feathers.
+        return { ...restPose, hipDrop: 14, pitch: 0.2, hipX: Math.sin(8 * Math.PI * beat) * 5, leftArm: 0.6, rightArm: 0.6, leftElbow: 2.4, rightElbow: 2.4 };
+      }
+      // Four claps.
+      const clap = 0.5 + 0.5 * Math.cos(4 * Math.PI * beat);
+      return { ...restPose, hipDrop: down * 3, leftArm: 0.95 - clap * 0.35, rightArm: 0.95 - clap * 0.35, leftElbow: 1.25 + clap * 0.55, rightElbow: 1.25 + clap * 0.55 };
+    }
+  },
+  {
+    name: "criminal-lean",
+    weight: 0,
+    slowOk: true,
+    pose: ({ phraseBeat }) => {
+      // The anti-gravity lean: whole body tipping forward from the ankles.
+      const lean = smoothStep((phraseBeat - 1.5) / 1) * (1 - smoothStep((phraseBeat - 5) / 0.8));
+      const hat = smoothStep((phraseBeat - 6) / 0.4);
+      return {
+        ...restPose,
+        yaw: 1.2,
+        tilt: 0.55 * lean,
+        leftFootX: -5,
+        rightFootX: 5,
+        leftArm: 0.15,
+        rightArm: lerp(0.15, 2.6, hat),
+        rightElbow: lerp(0.1, 1.7, hat),
+        headNod: 0.2 + 0.2 * lean,
+        rightFootLift: hat * 4
+      };
+    }
+  },
+  // ---- Rock, punk, ska ----
+  {
+    name: "pogo",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, phraseBeat }) => {
+      const hop = Math.sin(Math.PI * (beat % 1));
+      const flail = Math.floor(phraseBeat / 2) % 2 === 1;
+      return {
+        ...restPose,
+        airY: hop * 16,
+        hipDrop: (1 - hop) * 5,
+        leftFootX: -6,
+        rightFootX: 6,
+        leftFootLift: hop * 3,
+        rightFootLift: hop * 3,
+        leftArm: flail ? 2.4 + Math.sin(3 * Math.PI * beat) * 0.5 : 0.15,
+        rightArm: flail ? 2.2 - Math.sin(3 * Math.PI * beat) * 0.5 : 0.15,
+        headNod: 0.6 * hop
+      };
+    }
+  },
+  {
+    name: "skank",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, down }) => {
+      // Running on the spot, fists punching alternately down and forward.
+      const step = Math.sin(Math.PI * beat);
+      return {
+        ...restPose,
+        pitch: 0.15,
+        hipDrop: 5 + down * 3,
+        leftFootLift: Math.max(0, step) * 12,
+        rightFootLift: Math.max(0, -step) * 12,
+        leftFootZ: Math.max(0, step) * 6,
+        rightFootZ: Math.max(0, -step) * 6,
+        leftArm: 0.4,
+        rightArm: 0.4,
+        leftElbow: 1.6,
+        rightElbow: 1.6,
+        leftSwing: -step * 0.7,
+        rightSwing: step * 0.7,
+        headNod: down * 0.4
+      };
+    }
+  },
+  {
+    name: "air-drums",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, down }) => {
+      const hit = Math.sin(4 * Math.PI * beat);
+      const crash = Math.floor(phraseBeat) % 4 === 3 ? Math.sin(Math.PI * (phraseBeat % 1)) : 0;
+      return {
+        ...restPose,
+        hipDrop: 8,
+        pitch: 0.12,
+        headNod: down * 0.8,
+        leftArm: 0.9,
+        leftElbow: 1.4 + hit * 0.5,
+        leftSwing: 0.4,
+        rightArm: 0.9 + crash * 1.3,
+        rightElbow: 1.4 - hit * 0.5 - crash * 1.2,
+        rightSwing: 0.4,
+        rightFootLift: Math.max(0, Math.cos(2 * Math.PI * beat)) * 3
+      };
+    }
+  },
+  // ---- R&B, country ----
+  {
+    name: "two-step",
+    weight: 1,
+    slowOk: true,
+    pose: ({ beat, down, sway }) => {
+      // Side step, close, snapping fingers, shoulders riding the groove.
+      const step = snap(sway, 2);
+      const snapFingers = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
+      return {
+        ...restPose,
+        hipX: step * 6,
+        lean: step * 0.05,
+        hipDrop: 3 + down * 4,
+        headNod: down * 0.4,
+        headTilt: step * 0.1,
+        leftArm: 0.6,
+        rightArm: 0.6,
+        leftElbow: 1.6 + snapFingers * 0.25,
+        rightElbow: 1.6 + snapFingers * 0.25,
+        leftFootX: -12 + step * 5,
+        rightFootX: 12 + step * 5,
+        leftFootLift: Math.max(0, -step) * 4,
+        rightFootLift: Math.max(0, step) * 4
+      };
+    }
+  },
+  // ---- Around the world ----
+  {
+    name: "riverdance",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat }) => {
+      // Arms rigid by the sides, legs flying.
+      const kick = Math.sin(2 * Math.PI * beat);
+      return {
+        ...restPose,
+        leftArm: 0.04,
+        rightArm: 0.04,
+        leftElbow: 0,
+        rightElbow: 0,
+        airY: Math.max(0, Math.sin(4 * Math.PI * beat)) * 4,
+        leftFootX: -5,
+        rightFootX: 5,
+        leftFootZ: Math.max(0, kick) * 14,
+        rightFootZ: Math.max(0, -kick) * 14,
+        leftFootLift: Math.max(0, kick) * 18,
+        rightFootLift: Math.max(0, -kick) * 18
+      };
+    }
+  },
+  {
+    name: "kazachok",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat }) => {
+      // Deep squat, arms folded, kicking each leg out in turn.
+      const kick = Math.sin(Math.PI * beat);
+      return {
+        ...restPose,
+        hipDrop: 26,
+        pitch: -0.05,
+        airY: Math.abs(Math.sin(2 * Math.PI * beat)) * 3,
+        leftArm: 1.3,
+        rightArm: 1.3,
+        leftElbow: 2.4,
+        rightElbow: 2.4,
+        leftSwing: 0.5,
+        rightSwing: 0.5,
+        leftFootZ: Math.max(0, kick) * 24,
+        rightFootZ: Math.max(0, -kick) * 24,
+        leftFootLift: Math.max(0, kick) * 12,
+        rightFootLift: Math.max(0, -kick) * 12
+      };
+    }
+  },
+  {
+    name: "bhangra",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, phraseBeat, down, sway }) => {
+      // Arms up screwing in light bulbs, shoulders bouncing, hopping on one leg.
+      const bulb = Math.sin(4 * Math.PI * beat);
+      const hopLeg = Math.floor(phraseBeat / 4) % 2 === 0;
+      const hop = Math.max(0, Math.sin(2 * Math.PI * beat));
+      const pose: Pose = {
+        ...restPose,
+        hipDrop: down * 5,
+        lean: sway * 0.06,
+        headTilt: sway * 0.2,
+        leftArm: 2.6,
+        rightArm: 2.6,
+        leftElbow: 0.4 + 0.3 * bulb,
+        rightElbow: 0.4 - 0.3 * bulb,
+        airY: hop * 4,
+        leftFootLift: 14,
+        leftFootZ: 6,
+        rightFootLift: hop * 2
+      };
+      return hopLeg ? pose : mirrorPose(pose);
+    }
+  },
+  {
+    name: "salsa",
+    weight: 0,
+    slowOk: true,
+    pose: ({ phraseBeat, down }) => {
+      // Basic step forward and back (1-2-3, 5-6-7), arms in frame, a spin near the end.
+      const bar = phraseBeat % 4;
+      const forward = bar < 1 ? smoothStep(bar) : bar < 2 ? 1 - smoothStep(bar - 1) : 0;
+      const back = phraseBeat >= 4 && bar < 2 ? (bar < 1 ? smoothStep(bar) : 1 - smoothStep(bar - 1)) : 0;
+      const spin = smoothStep((phraseBeat - 6) / 1.2);
+      return {
+        ...restPose,
+        yaw: spin > 0 && spin < 1 ? 2 * Math.PI * spin : 0,
+        hipX: (forward - back) * 4,
+        lean: (forward - back) * 0.06,
+        hipDrop: 3 + down * 2,
+        leftFootZ: phraseBeat < 4 ? forward * 10 : 0,
+        rightFootZ: phraseBeat >= 4 ? -back * 10 : 0,
+        leftArm: 1.3,
+        leftElbow: 1.6,
+        rightArm: 0.9,
+        rightElbow: 1.7,
+        headTilt: 0.1
+      };
+    }
+  },
+  {
+    name: "bachata",
+    weight: 0,
+    slowOk: true,
+    pose: ({ phraseBeat, down }) => {
+      // Side, side, side, tap with a hip pop, then back the other way.
+      const toRight = phraseBeat < 4;
+      const step = Math.min(3, Math.floor(phraseBeat % 4));
+      const within = smoothStep((phraseBeat % 1) / 0.5);
+      const along = toRight ? Math.min(3, step + (step < 3 ? within : 0)) : 3 - Math.min(3, step + (step < 3 ? within : 0));
+      const tap = Math.floor(phraseBeat % 4) === 3 ? Math.sin(Math.PI * (phraseBeat % 1)) : 0;
+      return {
+        ...restPose,
+        shiftX: along * 6,
+        hipX: (toRight ? 1 : -1) * tap * 5,
+        hipDrop: 3 + down * 2,
+        leftArm: 0.8,
+        rightArm: 0.8,
+        leftElbow: 1.6,
+        rightElbow: 1.6,
+        leftSwing: 0.4,
+        rightSwing: 0.4,
+        rightFootLift: toRight ? tap * 4 : 0,
+        leftFootLift: toRight ? 0 : tap * 4,
+        headTilt: (toRight ? 1 : -1) * 0.1
+      };
+    }
+  },
+  {
+    name: "samba",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, down }) => {
+      // Samba no pé: quick little steps, hips bouncing, arms rolling at the waist.
+      const quick = Math.sin(4 * Math.PI * beat);
+      return {
+        ...restPose,
+        pitch: -0.06,
+        hipDrop: 4 + down * 3,
+        hipX: Math.sin(2 * Math.PI * beat) * 3,
+        leftFootLift: Math.max(0, quick) * 5,
+        rightFootLift: Math.max(0, -quick) * 5,
+        leftFootZ: Math.max(0, quick) * 5,
+        rightFootZ: Math.max(0, -quick) * 5,
+        leftArm: 1.2 + 0.3 * Math.sin(2 * Math.PI * beat),
+        rightArm: 1.2 - 0.3 * Math.sin(2 * Math.PI * beat),
+        leftElbow: 0.8,
+        rightElbow: 0.8,
+        headTilt: Math.sin(Math.PI * beat) * 0.12
+      };
+    }
+  },
+  {
+    name: "azonto",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, down }) => {
+      // Afrobeats: hands miming in front, shoulders shimmying, knees riding the groove.
+      const mime = Math.sin(2 * Math.PI * beat);
+      return {
+        ...restPose,
+        hipDrop: 6 + down * 4,
+        hipX: Math.sin(4 * Math.PI * beat) * 2,
+        lean: Math.sin(4 * Math.PI * beat) * 0.05,
+        headNod: down * 0.3,
+        leftArm: 0.8,
+        rightArm: 0.8,
+        leftElbow: 1.5,
+        rightElbow: 1.5,
+        leftSwing: 0.5,
+        rightSwing: 0.5,
+        leftForeSwing: 0.6 * mime,
+        rightForeSwing: -0.6 * mime,
+        leftFootLift: Math.max(0, Math.sin(Math.PI * beat)) * 3,
+        rightFootLift: Math.max(0, -Math.sin(Math.PI * beat)) * 3
+      };
+    }
+  },
+  // ---- Random activities (any genre). `room` says which side has space, so the hoop and the
+  // throw always go towards the open side of the window. ----
+  {
+    name: "shadow-boxing",
+    weight: 1,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, room }) => {
+      // Up on the toes, guard up, light footwork, throwing a combo on the beat.
+      const bounce = Math.abs(Math.sin(2 * Math.PI * beat));
+      const shuffle = Math.sin((Math.PI * beat) / 2) * 5;
+      const guard: Pose = {
+        ...restPose,
+        yaw: 1.0,
+        hipDrop: 7,
+        airY: bounce * 3,
+        shiftX: shuffle,
+        leftFootX: -7,
+        rightFootX: 9,
+        leftFootZ: 7,
+        rightFootZ: -6,
+        leftFootLift: bounce * 2,
+        rightFootLift: (1 - bounce) * 2,
+        leftArm: 0.6,
+        rightArm: 0.6,
+        leftElbow: 2.3,
+        rightElbow: 2.3,
+        leftSwing: 0.5,
+        rightSwing: 0.4,
+        headNod: 0.3,
+        pitch: 0.08
+      };
+      const step = Math.floor(phraseBeat);
+      const within = phraseBeat - step;
+      // Snap out fast, come back a little slower.
+      const strike = smoothStep(within / 0.15) * (1 - smoothStep((within - 0.25) / 0.35));
+      const combo = ["jab", "jab", "cross", "bob", "hook", "uppercut", "cross", "step"][step % 8];
+      let pose = guard;
+      if (combo === "jab") pose = { ...guard, leftSwing: lerp(0.5, 1.45, strike), leftElbow: lerp(2.3, 0.15, strike), leftArm: lerp(0.6, 0.3, strike) };
+      if (combo === "cross") {
+        pose = { ...guard, yaw: lerp(1.0, 0.45, strike), rightSwing: lerp(0.4, 1.45, strike), rightElbow: lerp(2.3, 0.15, strike), rightArm: lerp(0.6, 0.3, strike), rightFootLift: strike * 3 };
+      }
+      if (combo === "hook") pose = { ...guard, yaw: lerp(1.0, 0.3, strike), rightArm: lerp(0.6, 1.5, strike), rightElbow: lerp(2.3, 1.5, strike), rightSwing: lerp(0.4, 0.9, strike) };
+      if (combo === "uppercut") pose = { ...guard, hipDrop: 7 + 6 * (1 - strike), rightSwing: lerp(0.1, 1.0, strike), rightArm: lerp(0.3, 0.6, strike), rightElbow: lerp(1.6, 2.6, strike) };
+      if (combo === "bob") {
+        const dip = Math.sin(Math.PI * within);
+        pose = { ...guard, hipDrop: 7 + 12 * dip, lean: 0.25 * Math.sin(2 * Math.PI * within), pitch: 0.2 * dip };
+      }
+      if (combo === "step") pose = { ...guard, shiftX: shuffle - 8 * Math.sin(Math.PI * within), airY: Math.sin(Math.PI * within) * 5 };
+      return room === 1 ? pose : mirrorPose(pose);
+    }
+  },
+  {
+    name: "basketball",
+    weight: 1,
+    slowOk: true,
+    pose: ({ beat, phraseBeat: t, room }) => {
+      const hoopX = 85;
+      const hoopY = 112;
+      const base: Pose = { ...restPose, ballShow: 1, ballKind: 1, hoopShow: 1, hoopX, hoopY };
+      let pose: Pose;
+      if (t < 3) {
+        // Crossover dribble: low stance, ball bouncing from hand to hand.
+        const side = -Math.cos(Math.PI * beat);
+        const height = 3 + 33 * Math.abs(Math.cos(2 * Math.PI * beat));
+        const inHand = smoothStep((height - 24) / 10);
+        pose = {
+          ...base,
+          yaw: 0.3,
+          hipDrop: 11,
+          pitch: 0.18,
+          headNod: 0.2,
+          headYaw: 0.4,
+          ballX: side * 8,
+          ballY: height,
+          ballZ: 9,
+          ballSpin: beat * 6,
+          leftOnBall: side < 0 ? inHand : 0,
+          rightOnBall: side > 0 ? inHand : 0,
+          leftArm: 0.5,
+          rightArm: 0.5,
+          leftElbow: 0.7,
+          rightElbow: 0.7,
+          leftSwing: 0.6,
+          rightSwing: 0.6,
+          leftFootX: -15,
+          rightFootX: 15
+        };
+      } else if (t < 3.9) {
+        // Step back, square up to the hoop, rise into the shot.
+        const back = smoothStep((t - 3) / 0.45);
+        const rise = smoothStep((t - 3.45) / 0.45);
+        const ballAt = { x: lerp(2, 0, rise), y: lerp(70, 128, rise), z: lerp(8, 3, rise) };
+        pose = {
+          ...base,
+          yaw: lerp(0.3, Math.PI / 2, back),
+          shiftX: -12 * back - 6 * rise,
+          airY: Math.sin(Math.PI * back) * 6 * (1 - rise) + 20 * rise,
+          hipDrop: 10 * (1 - rise),
+          pitch: -0.12 * rise,
+          headYaw: 0,
+          headNod: -0.15 * rise,
+          ballFrame: 0,
+          ballX: ballAt.x,
+          ballY: ballAt.y,
+          ballZ: ballAt.z,
+          leftOnBall: 1,
+          rightOnBall: 1,
+          leftFootX: lerp(-15, -5, back),
+          rightFootX: lerp(15, 5, back),
+          leftFootLift: 4 * rise,
+          rightFootLift: 4 * rise
+        };
+      } else {
+        // Release on the way up, fade away, hold the follow-through; then three goggles.
+        const flight = clamp01((t - 3.9) / 1.0);
+        const releaseX = -18 + 4;
+        const ballX = lerp(releaseX, hoopX, flight);
+        const ballY = flight < 1 ? lerp(132, hoopY + 2, flight) + 4 * 38 * flight * (1 - flight) : hoopY + 2;
+        const drop = clamp01((t - 4.9) / 0.25);
+        const roll = clamp01((t - 5.15) / 1.4);
+        const land = smoothStep((t - 4.15) / 0.35);
+        const goggles = smoothStep((t - 5.3) / 0.3);
+        const ballAfter = roll > 0
+          ? { x: hoopX + 22 * roll, y: 4 + Math.abs(Math.cos(roll * 3 * Math.PI)) * 30 * (1 - roll) }
+          : { x: hoopX, y: hoopY + 2 - 28 * drop };
+        pose = {
+          ...base,
+          yaw: Math.PI / 2 * (1 - goggles) + 0.2 * goggles,
+          shiftX: -18 * (1 - smoothStep((t - 5.4) / 1.5)),
+          airY: 20 * (1 - land),
+          pitch: -0.15 * (1 - land),
+          hipDrop: Math.sin(Math.PI * land) * 8,
+          ballFrame: 1,
+          ballX: flight < 1 ? ballX : ballAfter.x,
+          ballY: flight < 1 ? ballY : ballAfter.y,
+          ballZ: 0,
+          ballSpin: -t * 9,
+          ballShow: roll < 0.95 ? 1 : 0,
+          hoopSwish: t > 4.9 ? Math.max(0, 1 - (t - 4.9) / 0.8) : 0,
+          // Gooseneck follow-through reaching at the rim, then the three-goggles celebration.
+          rightArm: lerp(2.9, 2.0, goggles),
+          rightElbow: lerp(0.2, 2.5, goggles),
+          rightSwing: lerp(-0.9, 0, goggles),
+          rightForeSwing: lerp(1.3, 0, goggles),
+          leftArm: lerp(2.5, 0.7, goggles),
+          leftElbow: lerp(0.3, -1.2, goggles),
+          leftSwing: lerp(-0.3, 0, goggles),
+          headTilt: 0.15 * goggles,
+          hoopShow: t < 7.2 ? 1 : 0
+        };
+      }
+      return room === 1 ? pose : mirrorPose(pose);
+    }
+  },
+  {
+    name: "football",
+    weight: 1,
+    slowOk: true,
+    pose: ({ phraseBeat: t, sway, room }) => {
+      const base: Pose = { ...restPose, ballShow: 1, ballKind: 2, yaw: Math.PI / 2 * smoothStep(t / 0.8) };
+      let pose: Pose;
+      if (t < 2.2) {
+        // Three-step drop, ball held high at the chest.
+        const drop = smoothStep((t - 0.8) / 1.4);
+        const step = Math.max(0, Math.sin(Math.PI * clamp01((t - 0.8) / 1.4) * 3));
+        pose = {
+          ...base,
+          shiftX: -15 * drop,
+          hipDrop: 5,
+          leftFootZ: -step * 6,
+          leftFootLift: step * 5,
+          ballX: 0,
+          ballY: 92,
+          ballZ: 9,
+          rightOnBall: 1,
+          leftOnBall: 0.8,
+          headYaw: 0
+        };
+      } else if (t < 3.0) {
+        // Plant and cock the ball back behind the ear, front arm pointing at the target.
+        const cock = smoothStep((t - 2.2) / 0.5);
+        const whip = smoothStep((t - 2.75) / 0.25);
+        pose = {
+          ...base,
+          shiftX: -15,
+          hipDrop: 6,
+          pitch: -0.08 * cock + 0.12 * whip,
+          ballX: 5,
+          ballY: lerp(92, 112, cock) - whip * 4,
+          ballZ: lerp(9, -14, cock) + whip * 24,
+          rightOnBall: 1,
+          leftOnBall: 0.8 * (1 - cock),
+          leftArm: lerp(0.6, 1.5, cock),
+          leftElbow: 0.1,
+          leftSwing: lerp(0.3, 0.9, cock),
+          leftFootZ: 10 * whip,
+          leftFootLift: 6 * Math.sin(Math.PI * whip)
+        };
+      } else {
+        // Release: the ball spirals off towards the open side; follow through, watch it, touchdown.
+        const flight = clamp01((t - 3.0) / 1.6);
+        const follow = smoothStep((t - 3.0) / 0.3);
+        const watch = smoothStep((t - 3.4) / 0.5) * (1 - smoothStep((t - 4.8) / 0.4));
+        const touchdown = smoothStep((t - 5.1) / 0.4);
+        const hop = touchdown > 0 ? Math.max(0, Math.sin(2 * Math.PI * (t - 5.1))) : 0;
+        pose = {
+          ...base,
+          yaw: Math.PI / 2 * (1 - touchdown),
+          shiftX: -15 + 6 * follow,
+          pitch: 0.15 * follow * (1 - watch) * (1 - touchdown),
+          ballFrame: 1,
+          ballX: -15 + 6 + 260 * flight,
+          ballY: 112 + 95 * 4 * flight * (1 - flight) - 30 * flight,
+          ballZ: 0,
+          ballSpin: Math.atan2(95 * 4 * (1 - 2 * flight) - 30, 260),
+          ballShow: flight < 1 ? 1 : 0,
+          rightArm: lerp(0.4, 2.95, touchdown),
+          rightElbow: 0.1,
+          rightSwing: 0.9 * follow * (1 - touchdown),
+          leftArm: touchdown > 0 ? lerp(2.1, 2.95, touchdown) : lerp(1.5, 2.1, watch),
+          leftElbow: touchdown > 0 ? lerp(2.6, 0.1, touchdown) : lerp(0.1, 2.6, watch),
+          leftFootZ: 10 * (1 - touchdown),
+          airY: hop * 10,
+          headNod: -0.2 * watch,
+          hipDrop: 3 + sway * 0
+        };
+      }
+      return room === 1 ? pose : mirrorPose(pose);
+    }
+  },
+  {
+    name: "keepy-uppy",
+    weight: 1,
+    slowOk: true,
+    pose: ({ phraseBeat: t, down }) => {
+      // Juggling a football (soccer): foot, foot, foot, knee, foot, foot, header, catch.
+      const touches: Array<{ part: "right" | "left" | "knee" | "head"; height: number }> = [
+        { part: "right", height: 8 }, { part: "left", height: 8 }, { part: "right", height: 8 },
+        { part: "knee", height: 44 }, { part: "right", height: 8 }, { part: "left", height: 8 },
+        { part: "head", height: 128 }, { part: "right", height: 60 }
+      ];
+      const index = Math.min(7, Math.floor(t));
+      const u = t - Math.floor(t);
+      const from = touches[index];
+      const to = touches[Math.min(7, index + 1)];
+      const caught = t >= 7;
+      const ballY = caught ? 60 : lerp(from.height, to.height, u) + 4 * 34 * u * (1 - u);
+      const kick = Math.max(0, 1 - Math.abs(u - 1) / 0.25, 1 - u / 0.2);
+      const part = u > 0.6 ? to.part : from.part;
+      const near = u > 0.6 ? smoothStep((u - 0.6) / 0.4) : 1 - smoothStep(u / 0.3);
+      return {
+        ...restPose,
+        ballShow: 1,
+        ballKind: 3,
+        ballX: part === "left" ? -4 : part === "right" ? 4 : 0,
+        ballY,
+        ballZ: 10,
+        ballSpin: t * 5,
+        hipDrop: 3 + down * 2,
+        headNod: caught ? 0.2 : 0.55 - (part === "head" ? 0.9 * near : 0),
+        airY: part === "head" ? 4 * near : 0,
+        rightFootLift: part === "right" ? 8 * near * kick : 0,
+        rightFootZ: part === "right" ? 8 * near : 0,
+        leftFootLift: part === "left" ? 8 * near * kick : part === "knee" ? 30 * near : 0,
+        leftFootZ: part === "left" ? 8 * near : part === "knee" ? 10 * near : 0,
+        leftArm: 0.7,
+        rightArm: 0.7,
+        leftElbow: 0.5,
+        rightElbow: 0.5,
+        leftOnBall: caught ? 1 : 0,
+        rightOnBall: caught ? 1 : 0
+      };
+    }
+  },
+  {
+    name: "jump-rope",
+    weight: 1,
+    slowOk: true,
+    pose: ({ beat, phraseBeat }) => {
+      // One turn per beat, double-unders in the middle of the phrase.
+      const doubles = phraseBeat >= 4 && phraseBeat < 6;
+      const turns = doubles ? beat * 2 : beat;
+      const underFeet = Math.max(0, -Math.cos(2 * Math.PI * (doubles ? beat : turns)));
+      return {
+        ...restPose,
+        ropeShow: 1,
+        ropePhase: turns,
+        airY: underFeet ** 2 * (doubles ? 18 : 10),
+        hipDrop: (1 - underFeet) * 4,
+        leftFootX: -5,
+        rightFootX: 5,
+        leftFootLift: underFeet * 3,
+        rightFootLift: underFeet * 3,
+        leftArm: 0.55,
+        rightArm: 0.55,
+        leftElbow: 0.6,
+        rightElbow: 0.6,
+        leftSwing: 0.3 + 0.1 * Math.sin(2 * Math.PI * turns),
+        rightSwing: 0.3 + 0.1 * Math.sin(2 * Math.PI * turns),
+        headNod: 0.2
+      };
+    }
+  },
   {
     name: "acoustic-guitar",
     weight: 0,
@@ -1655,10 +2735,11 @@ export function projectPropPoint(point: PropPoint) {
 // ---------------------------------------------------------------------------
 // Putting it together
 
-function getContext(seed: string, beat: number): MoveContext {
+function getContext(seed: string, beat: number, room: 1 | -1 = 1): MoveContext {
   const phrase = Math.floor(beat / phraseBeats);
   return {
     seed,
+    room,
     phrase,
     beat,
     phraseBeat: beat - phrase * phraseBeats,
@@ -1672,9 +2753,9 @@ function groove({ down }: MoveContext): Pose {
   return { ...restPose, hipDrop: down * 2.5, headNod: down * 0.25 };
 }
 
-export function getMovePose(name: string, beat: number, seed = "preview") {
+export function getMovePose(name: string, beat: number, seed = "preview", room: 1 | -1 = 1) {
   const move = moves.find((candidate) => candidate.name === name);
-  return move ? move.pose(getContext(seed, beat)) : null;
+  return move ? move.pose(getContext(seed, beat, room)) : null;
 }
 
 /** One trick in isolation; `t` runs 0..1.5 beats (crouch, pop, air, land). */
@@ -1703,9 +2784,10 @@ export function getDancePose(
   bpm: number,
   isIdle: boolean,
   travel?: Travel,
-  profile: DanceProfile = defaultProfile
+  profile: DanceProfile = defaultProfile,
+  room: 1 | -1 = 1
 ) {
-  const context = getContext(seed, beat);
+  const context = getContext(seed, beat, room);
   const base = groove(context);
   if (isIdle) return base;
 
@@ -1820,7 +2902,8 @@ function armDirection(angle: number, swing: number, side: -1 | 1) {
 export function getStickDrawing(pose: Pose, headphones: number, reachForCups: number) {
   const rollPivot = vec(0, 62, 0);
   const project = (point: Vec, withRoll = true) => {
-    const rolled = withRoll && pose.bodyRoll ? plus(rotateZ(minus(point, rollPivot), pose.bodyRoll), rollPivot) : point;
+    const tipped = withRoll && pose.tilt ? rotateX(point, -pose.tilt) : point;
+    const rolled = withRoll && pose.bodyRoll ? plus(rotateZ(minus(tipped, rollPivot), pose.bodyRoll), rollPivot) : tipped;
     const turned = rotateY(rolled, pose.yaw);
     return {
       x: turned.x,
@@ -1851,6 +2934,11 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   const cupStroke = (center: Vec) => line([plus(center, times(cupAxis, 3.5)), minus(center, times(cupAxis, 3.5))]);
 
   const guitar = pose.guitarShow > 0.3 ? getGuitar(pose, hip) : null;
+  const ballIsLoose = pose.ballFrame >= 0.5;
+  // The ball in the body frame, for the hands to hold it.
+  const ballInBody = ballIsLoose
+    ? rotateY(vec(pose.ballX - pose.shiftX, pose.ballY, pose.ballZ), -pose.yaw)
+    : vec(pose.ballX, pose.ballY, pose.ballZ);
 
   function arm(side: -1 | 1, angle: number, bend: number, swing: number, foreSwing: number, onCup: number, cupAt: Vec) {
     const elbow = plus(shoulder, times(armDirection(angle, swing, side), 21));
@@ -1871,6 +2959,14 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
         : vec(pose.rightGripX, pose.rightGripY, pose.rightGripZ);
       const reachedElbow = solveJoint(shoulder, target, 21, 19, vec(side * 0.6, -0.3, -0.5));
       arm = { elbow: mixVec(arm.elbow, reachedElbow, hold), hand: mixVec(arm.hand, target, hold) };
+    }
+
+    // Holding a ball: both hands either side of it, or just the throwing hand on a football.
+    const onBall = pose.ballShow >= 0.5 ? (side === -1 ? pose.leftOnBall : pose.rightOnBall) : 0;
+    if (onBall > 0) {
+      const target = plus(ballInBody, vec(side * (Math.round(pose.ballKind) === 2 ? 1.5 : 5), 0, 0));
+      const reachedElbow = solveJoint(shoulder, target, 21, 19, vec(side * 0.6, -0.6, 0.2));
+      arm = { elbow: mixVec(arm.elbow, reachedElbow, onBall), hand: mixVec(arm.hand, target, onBall) };
     }
 
     // Playing guitar: fretting hand on the neck, strumming hand over the strings.
@@ -1920,6 +3016,50 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   const thick = [cupStroke(leftCup), cupStroke(rightCup)];
   if (guitar) thin.push(...guitar.outlines.map((outline) => line(outline)));
 
+  // Activity props: rope through his hands, the ball, a hoop.
+  const projectWorld = (point: Vec) => ({
+    x: point.x - pose.shiftX,
+    y: -point.y * Math.cos(cameraElevation) + point.z * Math.sin(cameraElevation)
+  });
+  const flat = (point: { x: number; y: number }) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+  if (pose.ropeShow >= 0.5) {
+    const turn = 2 * Math.PI * pose.ropePhase;
+    const swing = vec(0, 85 + 135 * Math.cos(turn), 60 * Math.sin(turn));
+    thin.push(`M${format(left.hand)} Q${format(swing)} ${format(right.hand)}`);
+  }
+  if (pose.ballShow >= 0.5) {
+    thin.push(drawBall(
+      ballIsLoose ? projectWorld(vec(pose.ballX, pose.ballY, pose.ballZ)) : project(ballInBody),
+      Math.round(pose.ballKind),
+      pose.ballSpin
+    ));
+  }
+  if (pose.hoopShow >= 0.5) {
+    const side = Math.sign(pose.hoopX) || 1;
+    const rimAt = vec(pose.hoopX, pose.hoopY, 0);
+    const board = pose.hoopX + side * 9.5;
+    const rim = Array.from({ length: 13 }, (_, step) => {
+      const angle = (Math.PI * 2 * step) / 12;
+      return projectWorld(plus(rimAt, vec(Math.cos(angle) * 7.5, 0, Math.sin(angle) * 7.5)));
+    });
+    const flare = 0.55 + 0.3 * pose.hoopSwish;
+    const net = Array.from({ length: 6 }, (_, step) => {
+      const angle = (Math.PI * 2 * step) / 6 + 0.3;
+      const top = plus(rimAt, vec(Math.cos(angle) * 7.5, 0, Math.sin(angle) * 7.5));
+      const wiggle = Math.sin(step * 2 + pose.hoopSwish * 12) * 2 * pose.hoopSwish;
+      const bottom = plus(rimAt, vec(Math.cos(angle) * 7.5 * flare + wiggle, -14, Math.sin(angle) * 7.5 * flare));
+      return `M${flat(projectWorld(top))} L${flat(projectWorld(bottom))}`;
+    });
+    thin.push(
+      `M${rim.map(flat).join(" L")}`,
+      ...net,
+      `M${[vec(board, pose.hoopY - 4, -11), vec(board, pose.hoopY + 18, -11), vec(board, pose.hoopY + 18, 11), vec(board, pose.hoopY - 4, 11)]
+        .map((point) => flat(projectWorld(point))).join(" L")} Z`,
+      `M${flat(projectWorld(vec(pose.hoopX + side * 7.5, pose.hoopY, 0)))} L${flat(projectWorld(vec(board, pose.hoopY, 0)))}`,
+      `M${flat(projectWorld(vec(board + side * 4, 0, 0)))} L${flat(projectWorld(vec(board + side * 4, pose.hoopY + 8, 0)))} L${flat(projectWorld(vec(board, pose.hoopY + 8, 0)))}`
+    );
+  }
+
   if (pose.boardShow >= 0.5) {
     const board = getBoardPaths(pose, format, line);
     thin.push(board.thin);
@@ -1943,6 +3083,37 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
     shadowOpacity: 1 - lift * 0.6,
     head: headCenter
   };
+}
+
+// Balls in screen space around their projected centre.
+function drawBall(center: { x: number; y: number }, kind: number, spin: number) {
+  const at = (x: number, y: number) => `${(center.x + x).toFixed(1)} ${(center.y + y).toFixed(1)}`;
+  if (kind === 2) {
+    // Football: a pointed oval along its flight, with laces.
+    const cos = Math.cos(-spin);
+    const sin = Math.sin(-spin);
+    const point = (u: number, v: number) => at(u * cos - v * sin, u * sin + v * cos);
+    const outline = Array.from({ length: 17 }, (_, step) => {
+      const angle = (Math.PI * 2 * step) / 16;
+      return point(Math.cos(angle) * 6.5, Math.sin(angle) * 3.6 * (1 - 0.25 * Math.cos(angle) ** 2));
+    });
+    return `M${outline.join(" L")} M${point(-2.5, -1)} L${point(2.5, -1)}`;
+  }
+  const radius = kind === 3 ? 5 : 5.5;
+  const circle = `M${at(radius, 0)} A${radius} ${radius} 0 1 0 ${at(-radius, 0)} A${radius} ${radius} 0 1 0 ${at(radius, 0)}`;
+  const cos = Math.cos(spin);
+  const sin = Math.sin(spin);
+  if (kind === 3) {
+    // Soccer ball: a pentagon patch that turns as it spins.
+    const patch = Array.from({ length: 6 }, (_, step) => {
+      const angle = spin + (Math.PI * 2 * step) / 5;
+      return at(Math.cos(angle) * 2, Math.sin(angle) * 2);
+    });
+    return `${circle} M${patch.join(" L")}`;
+  }
+  // Basketball: one seam straight through, one curving.
+  return `${circle} M${at(-radius * cos, -radius * sin)} L${at(radius * cos, radius * sin)} ` +
+    `M${at(-radius * sin, radius * cos)} Q${at(cos * 2, sin * 2)} ${at(radius * sin, -radius * cos)}`;
 }
 
 type GuitarShape = { body: Array<[number, number]>; neckStart: number; neckEnd: number; extras: Array<Array<[number, number]>> };

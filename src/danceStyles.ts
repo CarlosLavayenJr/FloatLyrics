@@ -42,71 +42,146 @@ type EasterEgg = {
   travel?: DanceProfile["travel"];
 };
 
-// Checked in order; the first style whose pattern matches one of the song's genres wins.
+// Checked in order; the first style whose genre, artist, or title pattern matches wins.
 export const genreStyles: Style[] = [
-  {
-    name: "Brazilian",
-    genres: /brazil|samba|bossa|mpb|sertanejo|forr[oó]|pagode|ax[eé]|baile funk|funk carioca/i,
-    artists: /jorge ben|sergio mendes|s[eé]rgio mendes|gilberto gil|caetano|jo[aã]o gilberto|jobim|anitta|seu jorge|marisa monte|elis regina|ludmilla|tim maia|os mutantes|bebel gilberto|ivete sangalo|pabllo vittar/i,
-    titles: /ção|ções|\bnão\b|\bvocê\b|\bsaudade\b/i,
-    moves: { capoeira: 6, sway: 2, clap: 2 }
-  },
   {
     name: "Acoustic version",
     genres: /^acoustic$/i,
-    titles: /acoustic|unplugged|stripped|mtv live|live session|in session/i,
+    titles: /acoustic|unplugged|stripped|mtv live|live session|in session|live from the/i,
     moves: { "acoustic-guitar": 9, sway: 3 }
+  },
+  {
+    name: "Brazilian",
+    genres: /brazil|samba|bossa|mpb|sertanejo|forr[oó]|pagode|ax[eé]|baile funk|funk carioca/i,
+    artists: /jorge ben|s[eé]rgio mendes|gilberto gil|caetano|jo[aã]o gilberto|jobim|anitta|seu jorge|marisa monte|elis regina|ludmilla|tim maia|os mutantes|bebel gilberto|ivete sangalo|pabllo vittar|alceu valen[cç]a|djavan|chico buarque/i,
+    titles: /ção|ções|\bnão\b|\bvocê\b|\bsaudade\b/i,
+    moves: { capoeira: 6, samba: 5, sway: 2, clap: 2 }
+  },
+  {
+    name: "Celtic",
+    genres: /celtic|irish|scottish|gaelic/i,
+    artists: /the pogues|dropkick murphys|flogging molly|the dubliners|clannad|enya|the chieftains|riverdance|celtic woman|the corrs/i,
+    moves: { riverdance: 7, "line-dance": 2, clap: 2 },
+    travel: { skip: 2 }
+  },
+  {
+    name: "Russian and Eastern European",
+    genres: /russian|ukrain|polish|balkan|slavic|hardbass|eastern europe/i,
+    artists: /boney m|little big|t\.?a\.?t\.?u|leningrad|go_a|verka serduchka|goran bregovi[cć]|shantel|dj blyatman/i,
+    titles: /kalinka|katyusha|korobeiniki|rasputin|cossack/i,
+    moves: { kazachok: 7, hype: 2, clap: 2 }
+  },
+  {
+    name: "Indian and Bollywood",
+    genres: /indian|bollywood|bhangra|punjabi|desi|tollywood/i,
+    artists: /diljit|ap dhillon|sidhu moose|daler mehndi|panjabi mc|honey singh|badshah|guru randhawa|arijit singh|a\.?\s?r\.?\s?rahman|shreya ghoshal|karan aujla|shubh\b/i,
+    moves: { bhangra: 8, clap: 2, hype: 1 }
+  },
+  {
+    name: "Afrobeats",
+    genres: /african|afro|amapiano|highlife|naija/i,
+    artists: /wizkid|burna boy|davido|tems|rema|ayra starr|asake|fireboy|ckay|tyla|mr eazi|yemi alade|fela kuti|tiwa savage|omah lay|kizz daniel/i,
+    moves: { azonto: 7, bounce: 2, "two-step": 2, sway: 2 }
   },
   {
     name: "Folk and singer-songwriter",
     genres: /folk|singer|songwriter|acoustic/i,
-    artists: /mumford|lumineers|bon iver|iron & wine|jos[eé] gonz[aá]lez|damien rice|jack johnson|tracy chapman|simon & garfunkel|nick drake|passenger|vance joy|ben howard|fleet foxes|the head and the heart|noah kahan|gregory alan isakov|ray lamontagne|jason mraz|sufjan stevens|phoebe bridgers|ed sheeran/i,
+    artists: /jack johnson|ben harper|g\.?\s?love|xavier rudd|donavon frankenreiter|matt costa|alo\b|john mayer|james taylor|cat stevens|yusuf|neil young|bob dylan|paul simon|simon & garfunkel|john denver|joni mitchell|jim croce|mumford|lumineers|bon iver|iron & wine|jos[eé] gonz[aá]lez|damien rice|tracy chapman|nick drake|passenger|vance joy|ben howard|fleet foxes|the head and the heart|noah kahan|gregory alan isakov|ray lamontagne|jason mraz|sufjan stevens|phoebe bridgers|ed sheeran|colbie caillat|kina grannis|tash sultana|dermot kennedy|hozier|zach bryan|the paper kites|of monsters and men|the tallest man on earth|angus & julia stone|novo amor|jack white acoustic/i,
     moves: { "acoustic-guitar": 7, sway: 3, clap: 1 },
     travel: { skip: 1.5 }
   },
   {
+    name: "Rock and roll",
+    genres: /rock ?(&|and|n'?) ?roll|rockabilly|oldies|doo.?wop|surf/i,
+    artists: /elvis presley|chuck berry|chubby checker|little richard|buddy holly|jerry lee lewis|bill haley|the beach boys|ritchie valens|eddie cochran|the everly brothers|bo diddley|fats domino/i,
+    moves: { twist: 6, "electric-guitar": 3, "two-step": 2, clap: 2 },
+    travel: { skip: 1.5 }
+  },
+  {
+    name: "Ska",
+    genres: /ska\b|two.?tone/i,
+    artists: /the specials|madness|reel big fish|sublime|no doubt|the mighty mighty bosstones|streetlight manifesto|less than jake|the selecter|operation ivy/i,
+    moves: { skank: 7, pogo: 2, sway: 1 },
+    travel: { skate: 2 }
+  },
+  {
+    name: "Punk",
+    genres: /punk|hardcore|emo|pop.?punk|grunge/i,
+    artists: /ramones|sex pistols|the clash|green day|blink-?182|sum 41|the offspring|bad religion|nofx|rancid|misfits|my chemical romance|paramore|fall out boy|the descendents|idles|turnstile/i,
+    moves: { pogo: 6, headbang: 3, "electric-guitar": 3, "air-drums": 2 },
+    travel: { skate: 3 }
+  },
+  {
     name: "Metal",
-    genres: /metal|hardcore/i,
-    artists: /metallica|slayer|iron maiden|megadeth|slipknot|system of a down|pantera|black sabbath|judas priest|motörhead|motorhead|tool|lamb of god|gojira|mastodon|korn|rammstein|avenged sevenfold|disturbed|sepultura|dio\b/i,
-    moves: { headbang: 7, "electric-guitar": 6, "air-guitar": 2, hype: 2 },
+    genres: /metal|djent|thrash/i,
+    artists: /metallica|slayer|iron maiden|megadeth|slipknot|system of a down|pantera|black sabbath|judas priest|motörhead|motorhead|\btool\b|lamb of god|gojira|mastodon|korn|rammstein|avenged sevenfold|disturbed|sepultura|\bdio\b|ghost|bring me the horizon|trivium|machine head|deftones/i,
+    moves: { headbang: 7, "electric-guitar": 6, "air-drums": 3, "air-guitar": 2, hype: 2 },
     travel: { skate: 1.5 }
   },
   {
     name: "Rock",
-    genres: /rock|punk|grunge|alternative|indie/i,
-    moves: { "electric-guitar": 5, headbang: 4, "air-guitar": 2, hype: 2 },
+    genres: /rock|alternative|indie/i,
+    moves: { "electric-guitar": 5, headbang: 4, "air-drums": 3, "air-guitar": 2, hype: 2, pogo: 1 },
     travel: { skate: 2 }
   },
   {
     name: "Hip-hop",
     genres: /rap|hip.?hop|trap|drill|grime/i,
-    moves: { "head-bop": 6, "running-man": 3, dab: 3, bounce: 3 },
+    moves: {
+      "head-bop": 5,
+      dougie: 3,
+      griddy: 3,
+      "milly-rock": 3,
+      "whip-nae-nae": 2,
+      "stanky-leg": 2,
+      breakdance: 2,
+      "running-man": 2,
+      dab: 2,
+      bounce: 2
+    },
     travel: { skate: 1.5 }
   },
   {
     name: "Electronic",
-    genres: /electro|dance|house|techno|edm|trance|drum|dubstep|club/i,
-    moves: { hype: 4, robot: 3, floss: 3, "running-man": 4, bounce: 2 }
+    genres: /electro|dance|house|techno|edm|trance|drum|dubstep|club|garage|hardstyle/i,
+    moves: { shuffle: 5, "fist-pump": 4, "arm-wave": 3, "dj-scratch": 3, hype: 3, robot: 2, "running-man": 2, floss: 2 }
   },
   {
     name: "K-pop",
     genres: /k-?pop|j-?pop|asian/i,
-    moves: { gangnam: 4, floss: 3, disco: 2, clap: 3 }
+    moves: { "hand-heart": 5, "arm-wave": 3, gangnam: 3, floss: 2, disco: 2, clap: 2 }
+  },
+  {
+    name: "Salsa and tropical",
+    genres: /salsa|mambo|merengue|tropical|son cubano|timba/i,
+    artists: /celia cruz|marc anthony|h[eé]ctor lavoe|tito puente|gloria estefan|buena vista|willie col[oó]n|rub[eé]n blades|la sonora/i,
+    moves: { salsa: 7, sway: 2, clap: 2 }
+  },
+  {
+    name: "Bachata",
+    genres: /bachata/i,
+    artists: /romeo santos|aventura|prince royce|juan luis guerra|xtreme/i,
+    moves: { bachata: 7, sway: 2, salsa: 1 }
   },
   {
     name: "Latin",
-    genres: /latin|reggaeton|salsa|cumbia|bachata|merengue|mexican|tropical/i,
-    moves: { macarena: 4, sway: 3, clap: 3, hype: 1 }
+    genres: /latin|reggaeton|cumbia|mexican|urbano|dembow/i,
+    moves: { macarena: 3, bachata: 3, salsa: 2, sway: 3, clap: 2, "two-step": 2, hype: 1 }
   },
   {
     name: "R&B and funk",
-    genres: /r&b|rnb|soul|funk|disco|motown/i,
-    moves: { moonwalk: 4, carlton: 3, disco: 3, sway: 2, bounce: 2 }
+    genres: /r&b|rnb|soul|funk|motown|neo.?soul/i,
+    moves: { "two-step": 4, moonwalk: 3, carlton: 3, disco: 2, sway: 2, vogue: 1, "arm-wave": 1 }
+  },
+  {
+    name: "Disco",
+    genres: /disco|boogie|nu.?disco/i,
+    moves: { disco: 6, vogue: 3, "two-step": 2, "hand-heart": 1, moonwalk: 2 }
   },
   {
     name: "Country",
-    genres: /country|bluegrass|americana/i,
-    moves: { "line-dance": 6, "acoustic-guitar": 4, clap: 3, sway: 2 },
+    genres: /country|bluegrass|americana|honky/i,
+    moves: { "line-dance": 6, "acoustic-guitar": 4, "two-step": 3, clap: 3, sway: 2 },
     travel: { skip: 2 }
   },
   {
@@ -117,43 +192,74 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Jazz and blues",
-    genres: /jazz|blues|swing/i,
-    moves: { sway: 4, bounce: 3, "electric-guitar": 2, moonwalk: 2, conductor: 1 }
+    genres: /jazz|blues|swing|big band/i,
+    moves: { sway: 4, "two-step": 3, bounce: 2, "electric-guitar": 2, moonwalk: 2, conductor: 1 }
   },
   {
     name: "Reggae",
-    genres: /reggae|ska|dancehall|dub\b/i,
-    artists: /bob marley|peter tosh|jimmy cliff|toots|burning spear|damian marley|ub40|sean paul|shaggy|chronixx|protoje|steel pulse/i,
-    moves: { sway: 5, bounce: 3, "head-bop": 2 }
+    genres: /reggae|dancehall|dub\b|roots/i,
+    artists: /bob marley|peter tosh|jimmy cliff|toots|burning spear|damian marley|ub40|sean paul|shaggy|chronixx|protoje|steel pulse|koffee|skip marley|stick figure|rebelution|slightly stoopid/i,
+    moves: { sway: 5, bounce: 3, skank: 2, "head-bop": 2 }
   },
   {
     name: "Kids",
     genres: /kids|children/i,
-    moves: { ymca: 3, macarena: 3, clap: 3, floss: 3 },
+    moves: { "chicken-dance": 4, ymca: 3, macarena: 3, clap: 3, floss: 3, sprinkler: 2 },
     travel: { skip: 3 }
   },
   {
     name: "Pop",
     genres: /pop/i,
-    moves: { disco: 3, clap: 3, floss: 2, ymca: 1, macarena: 1 }
+    moves: { disco: 3, clap: 3, "hand-heart": 2, "two-step": 2, sprinkler: 2, floss: 2, vogue: 1, ymca: 1, macarena: 1 }
   }
 ];
 
-// Checked before genres and layered on top of the genre style.
+// Checked before genres and layered on top of the genre style. Specific songs come before artists.
 export const easterEggs: EasterEgg[] = [
+  // Songs with their own dance
   { name: "Y.M.C.A.", title: /y\.?\s?m\.?\s?c\.?\s?a/i, signature: "ymca" },
   { name: "Macarena", title: /macarena/i, signature: "macarena" },
-  { name: "Gangnam Style", title: /gangnam/i, signature: "gangnam" },
-  { name: "PSY", artist: /^psy$/i, moves: { gangnam: 6 } },
+  { name: "Gangnam Style", title: /gangnam|^gentleman$/i, signature: "gangnam" },
   { name: "Thriller", title: /^thriller/i, signature: "zombie", moves: { moonwalk: 4 } },
-  { name: "Billie Jean / Smooth Criminal", title: /billie jean|smooth criminal/i, signature: "moonwalk" },
-  { name: "Michael Jackson", artist: /michael jackson/i, moves: { moonwalk: 8, robot: 1 } },
-  { name: "Robots", artist: /daft punk|kraftwerk/i, moves: { robot: 7 } },
+  { name: "Smooth Criminal", title: /smooth criminal/i, signature: "criminal-lean", moves: { moonwalk: 5 } },
+  { name: "Billie Jean", title: /billie jean|beat it|bad\b.*michael/i, signature: "moonwalk" },
   { name: "Rickroll", title: /never gonna give you up/i, signature: "rickroll" },
   { name: "The Carlton", title: /it'?s not unusual/i, signature: "carlton" },
+  { name: "Chicken Dance", title: /chicken dance|der ententanz|vogeltanz/i, signature: "chicken-dance" },
+  { name: "The Twist", title: /^the twist$|twist and shout|let'?s twist again|la bamba/i, signature: "twist" },
+  { name: "Walk Like an Egyptian", title: /walk like an egyptian/i, signature: "egyptian" },
+  { name: "Single Ladies", title: /single ladies/i, signature: "single-ladies" },
+  { name: "Vogue", title: /^vogue$|^express yourself$/i, signature: "vogue" },
+  { name: "Teach Me How to Dougie", title: /dougie/i, signature: "dougie" },
+  { name: "Watch Me (Whip/Nae Nae)", title: /watch me.*whip|whip.*nae nae|^nae nae$/i, signature: "whip-nae-nae" },
+  { name: "Milly Rock", title: /milly rock/i, signature: "milly-rock" },
+  { name: "Stanky Legg", title: /stanky leg/i, signature: "stanky-leg" },
+  { name: "Rasputin", title: /^rasputin|kalinka|katyusha|cossack/i, signature: "kazachok" },
+  { name: "Lord of the Dance", title: /riverdance|lord of the dance|whiskey in the jar|i'?m shipping up to boston/i, signature: "riverdance" },
+  { name: "Mundian To Bach Ke", title: /mundian to bach|tunak tunak|jind mahi/i, signature: "bhangra" },
+  { name: "Cotton Eye Joe", title: /cotton eye joe|achy breaky|cha cha slide|cupid shuffle|electric slide|boot scootin|copperhead road/i, signature: "line-dance" },
+  { name: "Old Town Road", title: /old town road/i, signature: "line-dance", moves: { "two-step": 4 } },
+  { name: "Party Rock", title: /party rock anthem|everyday i'?m shufflin/i, signature: "shuffle" },
+  { name: "Sandstorm", title: /^sandstorm|turn down for what|^pump it$|^levels$/i, signature: "fist-pump" },
+  { name: "Jump Around", title: /jump around|^jump$|^kernkraft|^insomnia$/i, signature: "hype" },
+  { name: "Mo Bamba", title: /mo bamba|sicko mode|goosebumps|highest in the room|^fein$/i, signature: "pogo" },
+  { name: "Mr. Brightside", title: /mr\.? brightside|basket case|all the small things|american idiot/i, signature: "pogo", moves: { "air-drums": 3 } },
+  { name: "We Will Rock You", title: /we will rock you/i, signature: "clap", moves: { headbang: 3 } },
+  { name: "Hey Jude", title: /hey jude|sweet caroline|don'?t look back in anger|wonderwall live/i, signature: "arm-wave", moves: { sway: 5 } },
+  { name: "Disco classics", title: /stayin'? alive|dancing queen|i will survive|le freak|september|boogie wonderland|got to be real|funkytown|ymca/i, signature: "disco" },
+  { name: "Uptown Funk", title: /uptown funk|24k magic|treasure|happy$|^yeah!?$|superstition/i, signature: "two-step", moves: { moonwalk: 3 } },
+  { name: "Ice Ice Baby", title: /ice ice baby|u can'?t touch this|bust a move|2 legit/i, signature: "running-man" },
+  { name: "Waka Waka", title: /waka waka|mas que nada|hips don'?t lie|magalenha|aquarela/i, signature: "samba" },
+  { name: "Despacito", title: /despacito|obsesi[oó]n|propuesta indecente|bailando/i, signature: "bachata" },
+  { name: "Air drums", title: /in the air tonight|^africa$|tom sawyer|^one$|wipe out|^hot for teacher$/i, signature: "air-drums" },
+  { name: "Take On Me", title: /take on me|^footloose|don'?t stop me now|walking on sunshine|livin'? la vida loca/i, signature: "sprinkler", moves: { disco: 3 } },
+  { name: "Lose Yourself", title: /lose yourself|still d\.?r\.?e|in da club|hypnotize|juicy|nuthin'? but a .g. thang/i, signature: "head-bop" },
+  { name: "Breakbeat", title: /it'?s like that|apache|the mexican|planet rock|jump on it/i, signature: "breakdance" },
+  { name: "Finger hearts", title: /dynamite|butter|ddu-du|how you like that|pink venom|fancy|super shy|ditto|hype boy/i, signature: "hand-heart" },
+  { name: "Thunderous DJ", title: /^animals$|^titanium$|^wake me up$|^clarity$|^strobe$|^one more time$/i, signature: "dj-scratch" },
   { name: "Wayne's World", title: /bohemian rhapsody/i, moves: { headbang: 7 } },
-  { name: "Teen Spirit", title: /smells like teen spirit/i, moves: { headbang: 6 }, travel: { skate: 4 } },
-  { name: "Eye of the Tiger", title: /eye of the tiger/i, moves: { hype: 8 }, travel: { skip: 3 } },
+  { name: "Teen Spirit", title: /smells like teen spirit/i, moves: { headbang: 6, pogo: 3 }, travel: { skate: 4 } },
+  { name: "Eye of the Tiger", title: /eye of the tiger|gonna fly now|lose control|till i collapse/i, moves: { hype: 8 }, travel: { skip: 3 } },
   {
     name: "Tony Hawk mode",
     title: /^superman$/i,
@@ -161,17 +267,48 @@ export const easterEggs: EasterEgg[] = [
     moves: { skate: 10 },
     travel: { skate: 10, skip: 0, bars: 0 }
   },
-  { name: "Capoeira", title: /parana[uê]|capoeira/i, signature: "capoeira" },
+  {
+    name: "Tony Hawk mode",
+    title: /^guerrilla radio$|^police truck$|^when worlds collide$|^no cigar$/i,
+    moves: { skate: 10 },
+    travel: { skate: 10, skip: 0, bars: 0 }
+  },
+  { name: "Capoeira", title: /parana[uê]|capoeira|berimbau/i, signature: "capoeira" },
   {
     name: "Campfire classics",
-    title: /^wonderwall|^hallelujah|^blackbird|wish you were here|tears in heaven|more than words|^fast car|^the a team|^skinny love|^creep \(acoustic/i,
+    title: /^wonderwall|^hallelujah|^blackbird|wish you were here|tears in heaven|more than words|^fast car|^the a team|^skinny love|^creep \(acoustic|^banana pancakes|^better together|^upside down$|^sitting,? waiting,? wishing|^riptide|^ho hey|^i will wait|^budapest|^let her go/i,
     signature: "acoustic-guitar"
   },
   {
     name: "Guitar heroes",
-    title: /sweet child o'? ?mine|johnny b\.? goode|smoke on the water|thunderstruck|back in black|enter sandman|highway to hell|crazy train|paranoid|eruption/i,
+    title: /sweet child o'? ?mine|johnny b\.? goode|smoke on the water|thunderstruck|back in black|enter sandman|highway to hell|crazy train|paranoid|eruption|seven nation army|free bird|layla|purple haze|stairway to heaven|master of puppets|through the fire and flames|cliffs of dover|sultans of swing/i,
     signature: "electric-guitar"
-  }
+  },
+
+  // Artists
+  { name: "Michael Jackson", artist: /michael jackson|jackson 5/i, moves: { moonwalk: 8, "criminal-lean": 2, robot: 1 } },
+  { name: "Beyoncé", artist: /beyonc[eé]|destiny'?s child/i, moves: { "single-ladies": 6, vogue: 2 } },
+  { name: "Madonna", artist: /madonna/i, moves: { vogue: 7 } },
+  { name: "Lady Gaga", artist: /lady gaga/i, moves: { vogue: 4, "hand-heart": 2 } },
+  { name: "Robots", artist: /daft punk|kraftwerk|justice\b/i, moves: { robot: 7, "dj-scratch": 2 } },
+  { name: "PSY", artist: /^psy$/i, moves: { gangnam: 7 } },
+  { name: "K-pop idols", artist: /\bbts\b|blackpink|twice|newjeans|stray kids|seventeen|le sserafim|aespa|itzy|exo\b|big ?bang|red velvet|ive\b/i, moves: { "hand-heart": 6, "arm-wave": 3 } },
+  { name: "Travis Scott", artist: /travis scott/i, moves: { pogo: 7 } },
+  { name: "Bruno Mars", artist: /bruno mars|silk sonic/i, moves: { "two-step": 6, moonwalk: 3 } },
+  { name: "Jack Johnson", artist: /jack johnson/i, moves: { "acoustic-guitar": 9, sway: 3 }, travel: { skate: 2 } },
+  { name: "Elvis", artist: /elvis presley/i, moves: { twist: 6, "electric-guitar": 3 } },
+  { name: "Boney M", artist: /boney m/i, moves: { kazachok: 5, disco: 5 } },
+  { name: "ABBA and the Bee Gees", artist: /^abba$|bee gees|donna summer|chic\b|earth,? wind/i, moves: { disco: 8, vogue: 2 } },
+  { name: "MC Hammer", artist: /mc hammer|vanilla ice/i, moves: { "running-man": 7 } },
+  { name: "Eminem", artist: /eminem/i, moves: { "head-bop": 7 } },
+  { name: "Village People", artist: /village people/i, signature: "ymca" },
+  { name: "Shakira", artist: /shakira/i, moves: { samba: 3, bachata: 3, salsa: 3 } },
+  { name: "Bad Bunny", artist: /bad bunny/i, moves: { bachata: 3, "two-step": 3, "hand-heart": 1 } },
+  { name: "Ed Sheeran", artist: /ed sheeran/i, moves: { "acoustic-guitar": 6, "two-step": 2 } },
+  { name: "Queen", artist: /^queen$/i, moves: { "air-guitar": 3, "electric-guitar": 4, clap: 3 } },
+  { name: "AC/DC", artist: /ac\/?dc/i, moves: { "electric-guitar": 8, headbang: 4 } },
+  { name: "Skrillex", artist: /skrillex|deadmau5|calvin harris|avicii|david guetta|martin garrix|fred again|swedish house mafia/i, moves: { "dj-scratch": 6, "fist-pump": 4, shuffle: 3 } },
+  { name: "Tony Hawk soundtrack", artist: /goldfinger|rage against the machine|the dead kennedys|suicidal tendencies|millencolin|bad religion/i, moves: { skate: 6 }, travel: { skate: 6 } }
 ];
 
 function describe(moves: Record<string, number>) {
