@@ -343,6 +343,11 @@ input[type="range"]:disabled {
   color: rgb(248 250 252 / 55%);
 }
 
+/* Solid shapes that hide what's behind them, like a kick drum's front head. */
+.stick-stage .stick-cover {
+  fill: var(--theme-background);
+}
+
 .stick-stage .stick-shadow {
   fill: var(--theme-text);
   fill-opacity: 0.22;

@@ -23,8 +23,11 @@ export type DanceProfile = {
   /** An easter egg's dance, done on every other phrase. */
   signature?: string;
   travel: Partial<Record<"skate" | "skip" | "bars", number>>;
-  /** Moves for parts of the song found in the lyrics: intro, instrumental breaks, outro, chorus. */
-  sections: Partial<Record<SectionKind, string>>;
+  /**
+   * Moves for parts of the song found in the lyrics: intro, instrumental breaks, outro, chorus.
+   * A list takes turns phrase by phrase (a guitar solo, then a drum solo...).
+   */
+  sections: Partial<Record<SectionKind, string | string[]>>;
   outfit: Outfit;
   /** The backdrop behind him (scenery.ts). */
   scene: SceneName;
@@ -143,7 +146,7 @@ export const genreStyles: Style[] = [
     name: "Punk",
     scene: "skatepark",
     outfit: { hat: "beanie" },
-    sections: { intro: "pogo", instrumental: "guitar-solo", chorus: "pogo" },
+    sections: { intro: "pogo", instrumental: ["guitar-solo", "drum-solo"], chorus: "pogo" },
     genres: /punk|hardcore|emo|pop.?punk|grunge/i,
     artists: /ramones|sex pistols|the clash|green day|blink-?182|sum 41|the offspring|bad religion|nofx|rancid|misfits|my chemical romance|paramore|fall out boy|the descendents|idles|turnstile/i,
     moves: { pogo: 6, headbang: 3, "electric-guitar": 3, "air-drums": 2 },
@@ -152,7 +155,7 @@ export const genreStyles: Style[] = [
   {
     name: "Metal",
     scene: "stage",
-    sections: { intro: "electric-guitar", instrumental: "guitar-solo", outro: "guitar-solo", chorus: "headbang" },
+    sections: { intro: "electric-guitar", instrumental: ["guitar-solo", "drum-solo"], outro: "guitar-solo", chorus: "headbang" },
     genres: /metal|djent|thrash/i,
     artists: /metallica|slayer|iron maiden|megadeth|slipknot|system of a down|pantera|black sabbath|judas priest|motörhead|motorhead|\btool\b|lamb of god|gojira|mastodon|korn|rammstein|avenged sevenfold|disturbed|sepultura|\bdio\b|ghost|bring me the horizon|trivium|machine head|deftones/i,
     moves: { headbang: 7, "electric-guitar": 6, "air-drums": 3, "air-guitar": 2, hype: 2 },
@@ -162,7 +165,7 @@ export const genreStyles: Style[] = [
     name: "Rock",
     scene: "stage",
     outfit: { hat: "cap" },
-    sections: { intro: "electric-guitar", instrumental: "guitar-solo", outro: "guitar-solo" },
+    sections: { intro: "electric-guitar", instrumental: ["guitar-solo", "drum-solo"], outro: "guitar-solo" },
     genres: /rock|alternative|indie/i,
     moves: { "electric-guitar": 5, headbang: 4, "air-drums": 3, "air-guitar": 2, hype: 2, pogo: 1 },
     travel: { skate: 2 }
@@ -257,7 +260,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Jazz and blues",
-    sections: { instrumental: "air-drums" },
+    sections: { instrumental: ["drum-solo", "air-drums"] },
     genres: /jazz|blues|swing|big band/i,
     moves: { sway: 4, "two-step": 3, bounce: 2, "electric-guitar": 2, moonwalk: 2, conductor: 1 }
   },
@@ -348,7 +351,13 @@ export const easterEggs: EasterEgg[] = [
   { name: "Ice Ice Baby", title: /ice ice baby|u can'?t touch this|bust a move|2 legit/i, signature: "running-man" },
   { name: "Waka Waka", title: /waka waka|mas que nada|hips don'?t lie|magalenha|aquarela/i, signature: "samba" },
   { name: "Despacito", title: /despacito|obsesi[oó]n|propuesta indecente|bailando/i, signature: "bachata" },
-  { name: "Air drums", title: /in the air tonight|^africa$|tom sawyer|^one$|wipe out|^hot for teacher$/i, signature: "air-drums" },
+  { name: "Air drums", title: /^africa$|^one$/i, signature: "air-drums" },
+  {
+    name: "Drum solos",
+    title: /in the air tonight|moby dick|^toad$|wipe ?out|rosanna|^yyz$|tom sawyer|sing,? sing,? sing|hot for teacher|^the mule$|^walk this way$|^rat salad$|^aja$/i,
+    signature: "air-drums",
+    sections: { instrumental: "drum-solo", outro: "drum-solo", intro: "drum-solo" }
+  },
   { name: "Take On Me", title: /take on me|^footloose|don'?t stop me now|walking on sunshine|livin'? la vida loca/i, signature: "sprinkler", moves: { disco: 3 } },
   { name: "Lose Yourself", title: /lose yourself|still d\.?r\.?e|in da club|hypnotize|juicy|nuthin'? but a .g. thang/i, signature: "head-bop" },
   { name: "Breakbeat", title: /it'?s like that|apache|the mexican|planet rock|jump on it/i, signature: "breakdance" },

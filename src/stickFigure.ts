@@ -113,8 +113,12 @@ export function getDancePose(
  * use the style's section moves (a guitar solo, a drop, a breakdance), choruses its signature.
  */
 function getSectionMove(profile: DanceProfile, section: SectionKind, phrase: number) {
-  const named = profile.sections[section];
-  if (named) return moves.find((move) => move.name === named);
+  const entry = profile.sections[section];
+  if (entry) {
+    // A list takes turns phrase by phrase.
+    const named = Array.isArray(entry) ? entry[((phrase % entry.length) + entry.length) % entry.length] : entry;
+    return moves.find((move) => move.name === named);
+  }
   if (section !== "chorus") return undefined;
 
   if (profile.signature) return moves.find((move) => move.name === profile.signature);

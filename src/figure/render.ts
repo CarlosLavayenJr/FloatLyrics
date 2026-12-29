@@ -14,7 +14,8 @@ import {
   mixVec,
   rotateX,
   rotateY,
-  rotateZ
+  rotateZ,
+  drumKit
 } from "./core";
 import type { Pose, Vec } from "./core";
 
@@ -159,7 +160,55 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   ];
 
   const thick = [cupStroke(leftCup), cupStroke(rightCup)];
+  const cover: string[] = [];
   if (guitar) thin.push(...guitar.outlines.map((outline) => line(outline)));
+
+  // Drum kit for drum solos: throne under him, kit in front, sticks in his hands.
+  if (pose.drumsShow >= 0.5) {
+    const kit = drumKit;
+    // A drum head: a ring tipped towards him, or a cymbal that wobbles after a hit.
+    const head = (piece: { x: number; y: number; z: number; radius: number }, tilt: number, steps = 16) =>
+      Array.from({ length: steps + 1 }, (_, step) => {
+        const angle = (Math.PI * 2 * step) / steps;
+        return plus(vec(piece.x, piece.y, piece.z), rotateX(vec(Math.cos(angle) * piece.radius, 0, Math.sin(angle) * piece.radius), tilt));
+      });
+    const shell = (piece: { x: number; y: number; z: number; radius: number }, depth: number) => [
+      line([vec(piece.x - piece.radius, piece.y, piece.z), vec(piece.x - piece.radius, piece.y - depth, piece.z)]),
+      line([vec(piece.x + piece.radius, piece.y, piece.z), vec(piece.x + piece.radius, piece.y - depth, piece.z)])
+    ];
+    const stand = (piece: { x: number; y: number; z: number }) => line([vec(piece.x, piece.y, piece.z), vec(piece.x, 0, piece.z)]);
+    const wobble = pose.crashHit * 0.3 * Math.sin(pose.crashHit * 25);
+
+    // Throne.
+    thin.push(line(head({ x: 0, y: kit.throneHeight, z: -3, radius: 8 }, 0.1, 12)));
+    thin.push(line([vec(0, kit.throneHeight, -3), vec(0, 0, -3)]), line([vec(-7, 0, -6), vec(0, 6, -3), vec(7, 0, -6)]));
+    // Kick drum: front head facing the camera, shell running back towards him.
+    const kickFront = Array.from({ length: 21 }, (_, step) => {
+      const angle = (Math.PI * 2 * step) / 20;
+      return vec(kit.kick.x + Math.cos(angle) * kit.kick.radius, kit.kick.y + Math.sin(angle) * kit.kick.radius, kit.kick.z);
+    });
+    // The kick's front head is solid, hiding his legs and the throne behind it.
+    cover.push(`${line(kickFront)} Z`);
+    thin.push(
+      line([vec(kit.kick.x - kit.kick.radius, kit.kick.y, kit.kick.z), vec(kit.kick.x - kit.kick.radius, kit.kick.y, kit.kick.z - 12)]),
+      line([vec(kit.kick.x + kit.kick.radius, kit.kick.y, kit.kick.z), vec(kit.kick.x + kit.kick.radius, kit.kick.y, kit.kick.z - 12)])
+    );
+    // Snare, toms, floor tom.
+    for (const [piece, depth] of [[kit.snare, 5], [kit.highTom, 6], [kit.midTom, 6], [kit.floorTom, 12]] as const) {
+      thin.push(line(head(piece, 0.25)), ...shell(piece, depth));
+    }
+    thin.push(stand({ ...kit.snare, y: kit.snare.y - 5 }), stand({ ...kit.floorTom, y: kit.floorTom.y - 12 }));
+    // Hi-hat pair, crash, and ride on stands.
+    thin.push(line(head(kit.hiHat, 0.08)), line(head({ ...kit.hiHat, y: kit.hiHat.y - 1.6 }, 0.08)), stand(kit.hiHat));
+    thick.push(line(head(kit.crash, 0.35 + wobble, 12)), line(head(kit.ride, 0.3 + wobble * 0.6, 12)));
+    thin.push(stand(kit.crash), stand(kit.ride));
+    // Sticks carry on from the forearms.
+    for (const arm of [left, right]) {
+      const reach = minus(arm.hand, arm.elbow);
+      const span = length(reach) || 1;
+      thin.push(line([arm.hand, plus(arm.hand, times(reach, 15 / span))]));
+    }
+  }
 
   // Activity props: the ball and a hoop.
   const projectWorld = (point: Vec) => ({
@@ -219,6 +268,7 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   return {
     thin: thin.join(" "),
     thick: thick.join(" "),
+    cover: cover.join(" "),
     shadow,
     shadowOpacity: 1 - lift * 0.6,
     head: headCenter

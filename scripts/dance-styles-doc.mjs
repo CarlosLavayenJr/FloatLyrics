@@ -25,7 +25,7 @@ const moves = (weights = {}) =>
 const travel = (weights = {}) =>
   Object.entries(weights).map(([mode, weight]) => `${mode} ×${weight}`).join(", ") || "—";
 const sections = (map = {}) =>
-  Object.entries(map).map(([part, move]) => `${part} → ${move}`).join(", ") || "—";
+  Object.entries(map).map(([part, move]) => `${part} → ${Array.isArray(move) ? move.join(" / ") : move}`).join(", ") || "—";
 const outfit = (value) =>
   value?.hat && value.hat !== "none" ? value.hat : "—";
 const pattern = (regex) => (regex ? `\`${regex.source.replace(/\|/g, "\\|")}\`` : "—");

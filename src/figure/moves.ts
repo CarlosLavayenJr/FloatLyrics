@@ -14,9 +14,11 @@ import {
   length,
   mixVec,
   restPose,
-  steppedArms
+  steppedArms,
+  drumKit,
+  standingHipHeight
 } from "./core";
-import type { Pose, Move } from "./core";
+import type { Pose, Move, DrumName } from "./core";
 import {
   pop,
   skateSession
@@ -1649,6 +1651,89 @@ export const moves: Move[] = [
         headNod: down * 0.7,
         leftFootLift: (launch + hop) * 0.3,
         rightFootLift: (launch + hop) * 0.3
+      };
+    }
+  },
+  {
+    name: "drum-solo",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat: t, down }) => {
+      // Groove, tom fill, building snare roll, a fill round the kit, then the crash.
+      const sub = t < 4 ? 2 : 4;
+      const step = Math.floor(t * sub);
+      const u = t * sub - step;
+      const fill: DrumName[] = ["highTom", "highTom", "midTom", "midTom", "floorTom", "floorTom", "snare", "snare"];
+      const round: DrumName[] = ["snare", "highTom", "midTom", "floorTom"];
+      let leftDrum: DrumName = "snare";
+      let rightDrum: DrumName = "hiHat";
+      let leftLift = 1;
+      let rightLift = 1;
+      const bounce = Math.sin(Math.PI * u);
+      if (t < 2) {
+        // Right hand keeps eighths on the hi-hat; left hand cracks the snare on the backbeat.
+        rightLift = bounce;
+        const backbeat = Math.floor(t) % 2 === 1;
+        leftLift = backbeat && u < 1 ? Math.sin(Math.PI * (t % 1)) : 0.8;
+      } else if (t < 7) {
+        const drum = t < 4 ? fill[step % fill.length] : t < 6 ? "snare" : round[step % round.length];
+        const rightTurn = step % 2 === 0;
+        if (rightTurn) {
+          rightDrum = drum;
+          rightLift = bounce * (t >= 4 && t < 6 ? 0.55 : 1);
+          leftDrum = drum === "floorTom" ? "midTom" : drum;
+          leftLift = 0.7;
+        } else {
+          leftDrum = drum === "floorTom" ? "midTom" : drum;
+          leftLift = bounce * (t >= 4 && t < 6 ? 0.55 : 1);
+          rightDrum = drum;
+          rightLift = 0.7;
+        }
+      } else {
+        // Crash on both cymbals, then sticks up.
+        leftDrum = "crash";
+        rightDrum = "ride";
+        const smash = Math.sin(Math.PI * Math.min(1, (t - 7) / 0.35));
+        leftLift = smash;
+        rightLift = smash;
+      }
+      // Hands sit behind and above the drum so the sticks reach down onto it.
+      const handOver = (name: DrumName, lift: number, side: -1 | 1) => {
+        const drum = drumKit[name];
+        return { x: drum.x - side * 1.5, y: drum.y + 7 + lift * 11, z: drum.z - 13 };
+      };
+      const left = handOver(leftDrum, leftLift, -1);
+      const right = handOver(rightDrum, rightLift, 1);
+      const sticksUp = t > 7.55 ? Math.min(1, (t - 7.55) / 0.3) : 0;
+      const kickBeat = t < 6 ? beat : beat * 2;
+      return {
+        ...restPose,
+        drumsShow: 1,
+        // Three-quarters on, so the drummer and the kit separate in depth.
+        yaw: 0.55,
+        crashHit: t >= 7 ? Math.max(0, 1 - (t - 7) / 1) : 0,
+        hipDrop: standingHipHeight - drumKit.throneHeight - 3,
+        pitch: 0.12 + 0.06 * down,
+        headNod: 0.2 + down * 0.5,
+        lean: (right.x + left.x) * 0.004,
+        leftFootX: -14,
+        leftFootZ: 8,
+        leftFootLift: Math.max(0, Math.sin(Math.PI * (beat + 0.5))) * 2.5,
+        rightFootX: 6,
+        rightFootZ: 11,
+        rightFootLift: (1 - (0.5 + 0.5 * Math.cos(2 * Math.PI * kickBeat))) * 3,
+        leftGripX: left.x,
+        leftGripY: left.y,
+        leftGripZ: left.z,
+        leftGrip: 1 - sticksUp,
+        rightGripX: right.x,
+        rightGripY: right.y,
+        rightGripZ: right.z,
+        rightGrip: 1 - sticksUp,
+        leftArm: 2.7,
+        rightArm: 2.7,
+        leftElbow: 0.2,
+        rightElbow: 0.2
       };
     }
   },

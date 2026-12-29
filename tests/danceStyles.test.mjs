@@ -50,6 +50,13 @@ test("song sections pick the right move for the style", () => {
   assert.equal(rock.sections.intro, "electric-guitar");
   const electronic = getDanceProfile({ title: "Club Thing", artist: "DJ", genres: ["Dance"] });
   assert.equal(electronic.sections.instrumental, "drop");
-  const sectionMoves = [...genreStyles, ...easterEggs].flatMap((entry) => Object.values(entry.sections ?? {}));
+  const sectionMoves = [...genreStyles, ...easterEggs].flatMap((entry) => Object.values(entry.sections ?? {}).flat());
   for (const move of sectionMoves) assert.ok(danceMoveNames.includes(move), `unknown section move "${move}"`);
+});
+
+test("rock breaks alternate guitar and drum solos; drum songs get the kit", () => {
+  const rock = getDanceProfile({ title: "Some Rock Song", artist: "A Band", genres: ["Rock"] });
+  assert.deepEqual(rock.sections.instrumental, ["guitar-solo", "drum-solo"]);
+  const moby = getDanceProfile({ title: "Moby Dick", artist: "Led Zeppelin", genres: ["Rock"] });
+  assert.equal(moby.sections.instrumental, "drum-solo");
 });

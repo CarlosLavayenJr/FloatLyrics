@@ -70,6 +70,7 @@ type StickFigure = {
   group: SVGGElement;
   shadow: SVGPathElement;
   thin: SVGPathElement;
+  cover: SVGPathElement;
   thick: SVGPathElement;
 };
 
@@ -329,12 +330,14 @@ export default function Dancer({
       const group = document.createElementNS(svgNamespace, "g");
       const shadow = document.createElementNS(svgNamespace, "path");
       const thin = document.createElementNS(svgNamespace, "path");
+      const cover = document.createElementNS(svgNamespace, "path");
       const thick = document.createElementNS(svgNamespace, "path");
       shadow.classList.add("stick-shadow");
+      cover.classList.add("stick-cover");
       thick.classList.add("stick-thick");
-      group.append(shadow, thin, thick);
+      group.append(shadow, thin, cover, thick);
       svg.appendChild(group);
-      figure = { props, group, shadow, thin, thick };
+      figure = { props, group, shadow, thin, cover, thick };
     }
 
     function getProgressMs(deltaMs: number) {
@@ -556,7 +559,7 @@ export default function Dancer({
       // Acting out the lyrics: mood always, gestures when the arms are free.
       if (current.gestures && !isIdle) {
         target = applyMood(target, mood);
-        const armsBusy = travel || target.guitarShow > 0.5 || target.boardShow > 0.5 || target.ballShow > 0.5 || target.leftGrip > 0.5;
+        const armsBusy = travel || target.guitarShow > 0.5 || target.boardShow > 0.5 || target.ballShow > 0.5 || target.drumsShow > 0.5 || target.leftGrip > 0.5;
         if (gesture && !armsBusy) {
           const acted = getGesturePose(gesture.name, (now - gesture.start) / 1000, target);
           if (acted) target = acted;
@@ -613,6 +616,7 @@ export default function Dancer({
       figure.shadow.setAttribute("d", drawing.shadow);
       figure.shadow.style.opacity = String(drawing.shadowOpacity);
       figure.thin.setAttribute("d", drawing.thin);
+      figure.cover.setAttribute("d", drawing.cover);
       figure.thick.setAttribute("d", drawing.thick);
       const originX = x + pose.shiftX * scale;
       figure.group.setAttribute(

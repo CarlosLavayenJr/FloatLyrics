@@ -90,6 +90,9 @@ export type Pose = {
   hoopX: number;
   hoopY: number;
   hoopSwish: number;
+  /** Sitting at a drum kit (drum solos), and how recently the crash cymbal was hit (0..1). */
+  drumsShow: number;
+  crashHit: number;
   /** 0 none, 1 cap, 2 backwards cap, 3 beanie, 4 cowboy hat, 5 bucket hat. */
   hatKind: number;
   /** Floating Zzz while he naps. */
@@ -134,6 +137,21 @@ export const onBoardFootLift = 7;
 export const cameraElevation = 0.2;
 export const travelStartBeat = 1.5;
 export const travelEndBeat = 6.5;
+
+/** Where the drum kit's pieces sit in the body frame, shared by the drum solo and the drawing. */
+export const drumKit = {
+  throneHeight: 27,
+  kick: { x: 0, y: 14, z: 24, radius: 14 },
+  snare: { x: -9, y: 40, z: 14, radius: 6.5 },
+  highTom: { x: -5, y: 50, z: 23, radius: 5.5 },
+  midTom: { x: 7, y: 50, z: 23, radius: 6 },
+  floorTom: { x: 16, y: 34, z: 13, radius: 8 },
+  hiHat: { x: -20, y: 52, z: 11, radius: 7 },
+  crash: { x: -15, y: 70, z: 20, radius: 9 },
+  ride: { x: 19, y: 63, z: 18, radius: 10 }
+};
+
+export type DrumName = Exclude<keyof typeof drumKit, "throneHeight">;
 
 export const restPose: Pose = {
   hipX: 0,
@@ -200,6 +218,8 @@ export const restPose: Pose = {
   hoopX: 0,
   hoopY: 0,
   hoopSwish: 0,
+  drumsShow: 0,
+  crashHit: 0,
   hatKind: 0,
   zzz: 0,
   zzzPhase: 0

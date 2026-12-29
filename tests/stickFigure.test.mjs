@@ -214,3 +214,12 @@ test("pushing: the push foot stays planted while the board rolls past it", () =>
     assert.ok(Math.abs(facingForward.yaw + facingForward.boardYaw) < 1e-9);
   }
 });
+
+test("drum solo: sat at the kit, sticks on the drums, through the whole phrase", () => {
+  for (let beat = 0; beat < 8; beat += 0.05) {
+    const pose = getMovePose("drum-solo", beat);
+    assert.equal(pose.drumsShow, 1);
+    assertFinitePath(getStickDrawing(pose, 1, 0).thin, `drums @ ${beat}`);
+  }
+  assert.ok(getMovePose("drum-solo", 7.1).crashHit > 0.8, "crash at the end of the phrase");
+});
