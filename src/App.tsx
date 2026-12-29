@@ -76,6 +76,8 @@ const maximumFontScale = 160;
 const fontScaleStep = 10;
 const lyricSyncStepMs = 100;
 const maximumLyricSyncAdjustmentMs = 5000;
+const controlsFitHeightRatio = 0.42;
+const minimumControlsFitHeight = 56;
 
 function getStoredFontScale() {
   try {
@@ -195,6 +197,8 @@ function App() {
   const themePicker = useRef<HTMLDivElement | null>(null);
   const lyricsContainer = useRef<HTMLDivElement | null>(null);
   const lyricsContent = useRef<HTMLDivElement | null>(null);
+  const overlayShell = useRef<HTMLElement | null>(null);
+  const controlsPanel = useRef<HTMLElement | null>(null);
   const [currentLine, setCurrentLine] = useState(0);
   const [opacity, setOpacity] = useState(86);
   const [mode, setMode] = useState<DisplayMode>("compact");
@@ -458,6 +462,77 @@ function App() {
     canRetryLyrics,
     trackLabel,
     spotifyStatus
+  ]);
+
+  useLayoutEffect(() => {
+    const shell = overlayShell.current;
+    const controls = controlsPanel.current;
+    if (!shell || !controls || !showControls) return;
+    const measuredControls = controls;
+
+    let animationFrame = 0;
+
+    // Higher data-fit-priority drops first; items without one (playback, volume) always stay.
+    function getDroppableItems() {
+      return Array.from(measuredControls.querySelectorAll<HTMLElement>("[data-fit-priority]"))
+        .sort((a, b) => Number(b.dataset.fitPriority) - Number(a.dataset.fitPriority));
+    }
+
+    function controlsFit() {
+      const bounds = measuredControls.getBoundingClientRect();
+      const style = window.getComputedStyle(measuredControls);
+      const right = Math.min(bounds.right - parseFloat(style.paddingRight), window.innerWidth) + 1;
+      const left = Math.max(bounds.left + parseFloat(style.paddingLeft), 0) - 1;
+      const heightBudget = Math.max(minimumControlsFitHeight, window.innerHeight * controlsFitHeightRatio);
+      if (bounds.height > heightBudget || bounds.bottom > window.innerHeight + 1) return false;
+
+      for (const item of Array.from(measuredControls.querySelectorAll<HTMLElement>("[data-fit-item]"))) {
+        if (item.dataset.fitHidden) continue;
+        const itemBounds = item.getBoundingClientRect();
+        if (itemBounds.width === 0) continue;
+        if (itemBounds.right > right || itemBounds.left < left) return false;
+        if (itemBounds.bottom > window.innerHeight + 1) return false;
+      }
+
+      return true;
+    }
+
+    function fitControls() {
+      const items = getDroppableItems();
+      delete measuredControls.dataset.fitSqueeze;
+      for (const item of items) delete item.dataset.fitHidden;
+
+      for (const item of items) {
+        if (controlsFit()) break;
+        item.dataset.fitHidden = "true";
+      }
+      if (!controlsFit()) measuredControls.dataset.fitSqueeze = "true";
+
+      if (items.find((item) => item.classList.contains("theme-picker"))?.dataset.fitHidden) {
+        setShowThemePicker(false);
+      }
+    }
+
+    function scheduleFit() {
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(fitControls);
+    }
+
+    const resizeObserver = new ResizeObserver(scheduleFit);
+    resizeObserver.observe(shell);
+    fitControls();
+
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+      resizeObserver.disconnect();
+    };
+  }, [
+    showControls,
+    hasPlaybackContext,
+    volume !== null,
+    hasSyncedLyrics,
+    isRomanizing,
+    romanizedLyrics.length > 0
   ]);
 
   useEffect(() => {
@@ -786,6 +861,7 @@ function App() {
   return (
     <main
       className="overlay-shell"
+      ref={overlayShell}
       style={themeStyle}
     >
       <section className="drag-region" aria-label="Draggable lyric overlay">
@@ -886,11 +962,11 @@ function App() {
         </div>
 
         {showControls && (
-          <section className="controls" aria-label="Overlay controls">
+          <section className="controls" aria-label="Overlay controls" ref={controlsPanel}>
             <div className="controls-main">
               {hasPlaybackContext && (
                 <div className="media-controls">
-                  <div className="playback-controls" role="group" aria-label="Spotify playback controls">
+                  <div className="playback-controls" data-fit-item role="group" aria-label="Spotify playback controls">
                     <button
                       className="round-button"
                       type="button"
@@ -920,7 +996,7 @@ function App() {
                     </button>
                   </div>
                   {volume !== null && (
-                    <label className="volume-control" title={`Spotify volume ${volume}%`}>
+                    <label className="volume-control" data-fit-item title={`Spotify volume ${volume}%`}>
                       {volume === 0
                         ? <VolumeX size={15} aria-hidden="true" />
                         : <Volume2 size={15} aria-hidden="true" />}
@@ -941,7 +1017,7 @@ function App() {
               )}
 
               <div className="appearance-controls">
-                <div className="font-size-control" role="group" aria-label="Lyric font size">
+                <div className="font-size-control" data-fit-item data-fit-priority="2" role="group" aria-label="Lyric font size">
                   <Type size={14} aria-hidden="true" />
                   <button
                     className="font-step-button"
@@ -975,7 +1051,7 @@ function App() {
                     <Plus size={14} />
                   </button>
                 </div>
-                <label className="opacity-control" title={`Overlay opacity ${opacity}%`}>
+                <label className="opacity-control" data-fit-item data-fit-priority="3" title={`Overlay opacity ${opacity}%`}>
                   <Blend size={14} aria-hidden="true" />
                   <span className="sr-only">Overlay opacity</span>
                   <input
@@ -992,7 +1068,7 @@ function App() {
             </div>
 
             <div className="controls-options">
-              <div className="theme-picker" ref={themePicker}>
+              <div className="theme-picker" data-fit-item data-fit-priority="4" ref={themePicker}>
                 <button
                   className={showThemePicker ? "theme-button active" : "theme-button"}
                   type="button"
@@ -1142,7 +1218,7 @@ function App() {
                   </div>
                 )}
               </div>
-              <div className="control-group" role="group" aria-label="Lyric display">
+              <div className="control-group" data-fit-item data-fit-priority="6" role="group" aria-label="Lyric display">
                 <span className="control-label">Lyrics</span>
                 <button
                   type="button"
@@ -1162,7 +1238,7 @@ function App() {
                 </button>
               </div>
               {hasSyncedLyrics && (
-                <div className="control-group lyric-sync-control" role="group" aria-label="Lyric timing">
+                <div className="control-group lyric-sync-control" data-fit-item data-fit-priority="7" role="group" aria-label="Lyric timing">
                   <span className="control-label">Sync</span>
                   <button
                     type="button"
@@ -1194,7 +1270,7 @@ function App() {
                   </button>
                 </div>
               )}
-              <div className="control-group" role="group" aria-label="Metadata display">
+              <div className="control-group" data-fit-item data-fit-priority="8" role="group" aria-label="Metadata display">
                 <span className="control-label">Show</span>
                 <button
                   type="button"
@@ -1214,7 +1290,7 @@ function App() {
                 </button>
               </div>
               {(isRomanizing || romanizedLyrics.length > 0) && (
-                <div className="control-group" role="group" aria-label="Lyric script">
+                <div className="control-group" data-fit-item data-fit-priority="9" role="group" aria-label="Lyric script">
                   <span className="control-label">Script</span>
                   <button
                     type="button"
