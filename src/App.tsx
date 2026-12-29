@@ -9,6 +9,8 @@ import {
 } from "react";
 import {
   Blend,
+  Ear,
+  EarOff,
   Settings2,
   GripHorizontal,
   LogIn,
@@ -1035,6 +1037,21 @@ function App() {
           <div className="drag-handle" aria-hidden="true">
             <GripHorizontal size={17} />
           </div>
+          <div className="top-bar-actions">
+            {buddy === "stick" && (
+              <button
+                className={buddySettings.listen ? "listen-button active" : "listen-button"}
+                type="button"
+                aria-pressed={buddySettings.listen}
+                aria-label={buddySettings.listen ? "Stop listening to the music" : "Listen to the music"}
+                title={buddySettings.listen
+                  ? `Listening: ${listenStatus}`
+                  : "Listen to the music, so he follows the real beat and brings out the drums on heavy drum parts"}
+                onClick={() => setBuddySettings((current) => ({ ...current, listen: !current.listen }))}
+              >
+                {buddySettings.listen ? <Ear size={15} /> : <EarOff size={15} />}
+              </button>
+            )}
           <button
             className="customize-button"
             type="button"
@@ -1048,6 +1065,7 @@ function App() {
             <SlidersHorizontal size={15} />
             <span>{showControls ? "Hide Controls" : "Show Controls"}</span>
           </button>
+          </div>
         </div>
 
         <div

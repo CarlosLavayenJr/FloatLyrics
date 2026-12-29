@@ -628,6 +628,28 @@ input[type="range"]:disabled {
   -webkit-app-region: no-drag;
 }
 
+.top-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.listen-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--theme-text) 70%, transparent);
+  background: color-mix(in srgb, var(--theme-text) 10%, transparent);
+  -webkit-app-region: no-drag;
+}
+
+.listen-button.active {
+  color: var(--theme-accent-text);
+  background: var(--theme-accent);
+}
+
 .window-chrome,
 .window-chrome *,
 .customize-button,
