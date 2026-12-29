@@ -52,16 +52,29 @@ export const genreStyles: Style[] = [
     moves: { capoeira: 6, sway: 2, clap: 2 }
   },
   {
+    name: "Acoustic version",
+    genres: /^acoustic$/i,
+    titles: /acoustic|unplugged|stripped|mtv live|live session|in session/i,
+    moves: { "acoustic-guitar": 9, sway: 3 }
+  },
+  {
+    name: "Folk and singer-songwriter",
+    genres: /folk|singer|songwriter|acoustic/i,
+    artists: /mumford|lumineers|bon iver|iron & wine|jos[eé] gonz[aá]lez|damien rice|jack johnson|tracy chapman|simon & garfunkel|nick drake|passenger|vance joy|ben howard|fleet foxes|the head and the heart|noah kahan|gregory alan isakov|ray lamontagne|jason mraz|sufjan stevens|phoebe bridgers|ed sheeran/i,
+    moves: { "acoustic-guitar": 7, sway: 3, clap: 1 },
+    travel: { skip: 1.5 }
+  },
+  {
     name: "Metal",
     genres: /metal|hardcore/i,
     artists: /metallica|slayer|iron maiden|megadeth|slipknot|system of a down|pantera|black sabbath|judas priest|motörhead|motorhead|tool|lamb of god|gojira|mastodon|korn|rammstein|avenged sevenfold|disturbed|sepultura|dio\b/i,
-    moves: { headbang: 8, "air-guitar": 3, hype: 2 },
+    moves: { headbang: 7, "electric-guitar": 6, "air-guitar": 2, hype: 2 },
     travel: { skate: 1.5 }
   },
   {
     name: "Rock",
     genres: /rock|punk|grunge|alternative|indie/i,
-    moves: { headbang: 4, "air-guitar": 4, hype: 2 },
+    moves: { "electric-guitar": 5, headbang: 4, "air-guitar": 2, hype: 2 },
     travel: { skate: 2 }
   },
   {
@@ -92,8 +105,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Country",
-    genres: /country|folk|bluegrass|americana/i,
-    moves: { "line-dance": 7, clap: 3, sway: 2 },
+    genres: /country|bluegrass|americana/i,
+    moves: { "line-dance": 6, "acoustic-guitar": 4, clap: 3, sway: 2 },
     travel: { skip: 2 }
   },
   {
@@ -105,7 +118,7 @@ export const genreStyles: Style[] = [
   {
     name: "Jazz and blues",
     genres: /jazz|blues|swing/i,
-    moves: { sway: 4, bounce: 3, moonwalk: 2, conductor: 1 }
+    moves: { sway: 4, bounce: 3, "electric-guitar": 2, moonwalk: 2, conductor: 1 }
   },
   {
     name: "Reggae",
@@ -148,7 +161,17 @@ export const easterEggs: EasterEgg[] = [
     moves: { skate: 10 },
     travel: { skate: 10, skip: 0, bars: 0 }
   },
-  { name: "Capoeira", title: /parana[uê]|capoeira/i, signature: "capoeira" }
+  { name: "Capoeira", title: /parana[uê]|capoeira/i, signature: "capoeira" },
+  {
+    name: "Campfire classics",
+    title: /^wonderwall|^hallelujah|^blackbird|wish you were here|tears in heaven|more than words|^fast car|^the a team|^skinny love|^creep \(acoustic/i,
+    signature: "acoustic-guitar"
+  },
+  {
+    name: "Guitar heroes",
+    title: /sweet child o'? ?mine|johnny b\.? goode|smoke on the water|thunderstruck|back in black|enter sandman|highway to hell|crazy train|paranoid|eruption/i,
+    signature: "electric-guitar"
+  }
 ];
 
 function describe(moves: Record<string, number>) {

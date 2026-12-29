@@ -32,3 +32,12 @@ test("easter eggs win and bring their signature dance", () => {
   assert.equal(tonyHawk.travel.skate, 10);
   assert.equal(tonyHawk.weights.headbang, 4, "genre weights still apply under an easter egg");
 });
+
+test("acoustic songs get the acoustic, hard rock gets the electric", () => {
+  const profile = (title, artist, genres) => getDanceProfile({ title, artist, genres });
+  assert.ok(profile("Shallow (Acoustic)", "Lady Gaga", ["Pop"]).weights["acoustic-guitar"] >= 7);
+  assert.ok(profile("Ho Hey", "The Lumineers", ["Alternative"]).weights["acoustic-guitar"] >= 7);
+  assert.ok(profile("Highway Star", "Deep Purple", ["Rock"]).weights["electric-guitar"] >= 5);
+  assert.equal(profile("Wonderwall", "Oasis", ["Rock"]).signature, "acoustic-guitar");
+  assert.equal(profile("Sweet Child O' Mine", "Guns N' Roses", ["Rock"]).signature, "electric-guitar");
+});

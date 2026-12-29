@@ -160,3 +160,16 @@ test("feet on the board follow the deck when it tilts", () => {
   assertFinitePath(drawing.thin, "manual");
   assert.ok(riding.leftFootOnBoard === 1 && riding.boardPitch > 0.1);
 });
+
+test("guitars are drawn with the hands on them", () => {
+  for (const name of ["acoustic-guitar", "electric-guitar"]) {
+    for (let beat = 0; beat < 8; beat += 0.1) {
+      const pose = getMovePose(name, beat);
+      assert.equal(pose.guitarShow, 1, name);
+      assertFinitePath(getStickDrawing(pose, 1, 0).thin, `${name} @ ${beat}`);
+    }
+  }
+  assert.equal(getMovePose("acoustic-guitar", 1).guitarKind, 1);
+  assert.equal(getMovePose("electric-guitar", 1).guitarKind, 2);
+  assert.equal(getMovePose("bounce", 1).guitarShow, 0);
+});

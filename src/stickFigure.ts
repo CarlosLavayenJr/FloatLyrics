@@ -63,6 +63,18 @@ export type Pose = {
   /** 0..1: how firmly each foot is planted on the deck, following its tilt and height. */
   leftFootOnBoard: number;
   rightFootOnBoard: number;
+  /** 0..1: guitar strapped on (it grows in and out with this). */
+  guitarShow: number;
+  /** 1 acoustic, 2 electric. */
+  guitarKind: number;
+  /** Extra neck angle, raised for solos. */
+  guitarNeck: number;
+  /** 0..1 along the neck where the fretting hand sits. */
+  fret: number;
+  /** Strumming hand across the strings, -1..1. */
+  strum: number;
+  /** 0..1: how much the strumming hand stays on the strings (windmills let go). */
+  strumHold: number;
 };
 
 export type Travel = {
@@ -148,7 +160,13 @@ export const restPose: Pose = {
   bodyRoll: 0,
   headYaw: 0,
   leftFootOnBoard: 0,
-  rightFootOnBoard: 0
+  rightFootOnBoard: 0,
+  guitarShow: 0,
+  guitarKind: 1,
+  guitarNeck: 0,
+  fret: 0.3,
+  strum: 0,
+  strumHold: 1
 };
 
 function clamp01(value: number) {
@@ -974,6 +992,84 @@ const moves: Move[] = [
     }
   },
   {
+    name: "acoustic-guitar",
+    weight: 0,
+    slowOk: true,
+    pose: ({ beat, phraseBeat, down }) => {
+      // Strumming eighth notes, changing chord every two beats, swaying and tapping a foot.
+      const chords = [0.22, 0.38, 0.14, 0.3];
+      const chord = Math.floor(phraseBeat / 2);
+      const change = smoothStep((phraseBeat - chord * 2) / 0.25);
+      const sway = Math.sin((Math.PI * beat) / 2);
+      return {
+        ...restPose,
+        guitarShow: 1,
+        guitarKind: 1,
+        fret: lerp(chords[(chord + 3) % 4], chords[chord % 4], change),
+        strum: Math.cos(2 * Math.PI * beat * 2) * 0.9,
+        hipX: sway * 3,
+        lean: sway * 0.05,
+        pitch: 0.06,
+        hipDrop: down * 2,
+        headTilt: -0.12 + sway * 0.06,
+        headNod: 0.25 + down * 0.35,
+        headYaw: -0.25,
+        leftFootX: -11,
+        rightFootX: 12,
+        rightFootLift: Math.max(0, Math.cos(2 * Math.PI * beat)) ** 3 * 4
+      };
+    }
+  },
+  {
+    name: "electric-guitar",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, phraseBeat, down }) => {
+      const base: Pose = {
+        ...restPose,
+        guitarShow: 1,
+        guitarKind: 2,
+        leftFootX: -17,
+        rightFootX: 17,
+        hipDrop: 6 + down * 5,
+        pitch: 0.12 + down * 0.08,
+        headNod: 0.3 + down * 0.9,
+        fret: 0.25,
+        strum: Math.cos(2 * Math.PI * beat * 2) * (0.4 + 0.6 * down)
+      };
+      if (phraseBeat < 4) return base;
+      if (phraseBeat < 6) {
+        // Solo: neck up, leaning back, fretting hand running up the neck.
+        const solo = smoothStep((phraseBeat - 4) / 0.4) * (1 - smoothStep((phraseBeat - 5.6) / 0.4));
+        return {
+          ...base,
+          guitarNeck: 0.45 * solo,
+          pitch: lerp(base.pitch, -0.16, solo),
+          headNod: lerp(base.headNod, -0.4, solo),
+          headTilt: -0.2 * solo,
+          fret: lerp(0.25, 0.55 + 0.3 * Math.sin(Math.PI * beat * 2) ** 2, solo),
+          strum: Math.cos(2 * Math.PI * beat * 4) * 0.5
+        };
+      }
+      // Windmill power chords, then a rock-star jump to finish the phrase.
+      const windmill = clamp01((phraseBeat - 6) / 1.2);
+      const jump = phraseBeat > 7.1 ? Math.sin(Math.PI * clamp01((phraseBeat - 7.1) / 0.6)) : 0;
+      const letGo = Math.sin(Math.PI * windmill);
+      return {
+        ...base,
+        strumHold: 1 - letGo,
+        // A full circle; once it is done the angle is back where it started.
+        rightArm: windmill < 1 ? 0.5 + windmill * 2 * Math.PI : 0.5,
+        rightElbow: 0.1,
+        airY: jump * 24,
+        leftFootLift: jump * 10,
+        rightFootLift: jump * 14,
+        hipDrop: base.hipDrop * (1 - jump),
+        headNod: base.headNod + jump * 0.5
+      };
+    }
+  },
+  {
     name: "moonwalk",
     weight: 1,
     slowOk: false,
@@ -1754,6 +1850,8 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   const cupAxis = mixVec(vec(0, 1, 0), headTurn(vec(0, 1, 0)), worn);
   const cupStroke = (center: Vec) => line([plus(center, times(cupAxis, 3.5)), minus(center, times(cupAxis, 3.5))]);
 
+  const guitar = pose.guitarShow > 0.3 ? getGuitar(pose, hip) : null;
+
   function arm(side: -1 | 1, angle: number, bend: number, swing: number, foreSwing: number, onCup: number, cupAt: Vec) {
     const elbow = plus(shoulder, times(armDirection(angle, swing, side), 21));
     const hand = plus(elbow, times(armDirection(angle + bend, swing + foreSwing, side), 19));
@@ -1773,6 +1871,17 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
         : vec(pose.rightGripX, pose.rightGripY, pose.rightGripZ);
       const reachedElbow = solveJoint(shoulder, target, 21, 19, vec(side * 0.6, -0.3, -0.5));
       arm = { elbow: mixVec(arm.elbow, reachedElbow, hold), hand: mixVec(arm.hand, target, hold) };
+    }
+
+    // Playing guitar: fretting hand on the neck, strumming hand over the strings.
+    if (guitar) {
+      const play = side === -1 ? guitar.show : guitar.show * pose.strumHold;
+      if (play > 0) {
+        const target = side === -1 ? guitar.fretHand : guitar.strumHand;
+        const hint = side === -1 ? vec(-0.5, -0.8, 0.3) : vec(0.7, -0.5, -0.3);
+        const reachedElbow = solveJoint(shoulder, target, 21, 19, hint);
+        arm = { elbow: mixVec(arm.elbow, reachedElbow, play), hand: mixVec(arm.hand, target, play) };
+      }
     }
     return arm;
   }
@@ -1808,15 +1917,8 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
     `M${format(leftCup)} Q${format(bandTop)} ${format(rightCup)}`
   ];
 
-  // A little nose shows which way he is looking once the head turns away from the camera.
-  const facing = rotateY(headTurn(vec(0, 0, 1)), pose.yaw);
-  const sideways = Math.hypot(facing.x, facing.y);
-  if (sideways > 0.3) {
-    const noseBase = plus(head, headTurn(vec(0, -1, radius)));
-    const noseTip = plus(head, headTurn(vec(0, -3, radius + 4 * Math.min(1, (sideways - 0.3) / 0.4))));
-    thin.push(line([noseBase, noseTip]));
-  }
   const thick = [cupStroke(leftCup), cupStroke(rightCup)];
+  if (guitar) thin.push(...guitar.outlines.map((outline) => line(outline)));
 
   if (pose.boardShow >= 0.5) {
     const board = getBoardPaths(pose, format, line);
@@ -1840,6 +1942,84 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
     shadow,
     shadowOpacity: 1 - lift * 0.6,
     head: headCenter
+  };
+}
+
+type GuitarShape = { body: Array<[number, number]>; neckStart: number; neckEnd: number; extras: Array<Array<[number, number]>> };
+
+function ellipseHalf(u: number, center: number, radiusU: number, radiusV: number) {
+  const k = (u - center) / radiusU;
+  return Math.abs(k) >= 1 ? 0 : radiusV * Math.sqrt(1 - k * k);
+}
+
+// Guitar outlines in guitar-local coordinates: u runs from the sound hole up the neck, v across.
+function getGuitarShape(kind: number): GuitarShape {
+  if (kind === 2) {
+    // Electric: double-cutaway solid body, two pickups, angled headstock.
+    return {
+      body: [
+        [-13, 0], [-12, -6], [-8, -9], [-2, -8.5], [2, -6], [5, -7.5], [8, -6.5], [6, -3.2],
+        [6, 3.2], [9, 6], [11.5, 8], [7, 8.8], [3, 6.5], [-1, 8.5], [-7, 9.5], [-12, 6.5], [-13, 0]
+      ],
+      neckStart: 6,
+      neckEnd: 33,
+      extras: [
+        [[-6, -3.5], [-6, 3.5]],
+        [[-1.5, -3.5], [-1.5, 3.5]],
+        [[-9.5, -2.5], [-9.5, 2.5]],
+        [[33, -1.5], [39, -2.8], [41, 0.5], [36, 2], [33, 1.5]],
+        [[-9.5, 0], [33, 0]]
+      ]
+    };
+  }
+  // Acoustic: a waisted body from two bouts, round sound hole, bridge, straight headstock.
+  const top: Array<[number, number]> = [];
+  for (let step = 0; step <= 24; step += 1) {
+    const u = -15.5 + (27 * step) / 24;
+    top.push([u, Math.max(ellipseHalf(u, -6, 9.5, 10.5), ellipseHalf(u, 5.5, 6, 7.8), 0.6)]);
+  }
+  const body = [...top, ...top.slice().reverse().map(([u, v]) => [u, -v] as [number, number]), top[0]];
+  const hole = Array.from({ length: 11 }, (_, step) => {
+    const angle = (Math.PI * 2 * step) / 10;
+    return [1 + Math.cos(angle) * 3, Math.sin(angle) * 3] as [number, number];
+  });
+  return {
+    body,
+    neckStart: 11,
+    neckEnd: 37,
+    extras: [
+      hole,
+      [[-9, -3.2], [-9, 3.2]],
+      [[37, -2.4], [44, -2.4], [44, 2.4], [37, 2.4]],
+      [[-9, 0], [37, 0]]
+    ]
+  };
+}
+
+/** Guitar held against the body: neck up to his left, body on his right hip, turning with the torso. */
+function getGuitar(pose: Pose, hip: Vec) {
+  const show = smoothStep((pose.guitarShow - 0.3) / 0.7);
+  const torso = (point: Vec) => rotateX(rotateZ(point, -pose.lean), -pose.pitch);
+  const angle = 0.42 + pose.guitarNeck;
+  const axis = torso(vec(-Math.cos(angle), Math.sin(angle), 0));
+  const across = torso(vec(Math.sin(angle), Math.cos(angle), 0));
+  const origin = plus(hip, torso(vec(3, 13, 7)));
+  const size = 1.3 * show;
+  const at = (u: number, v: number) => plus(origin, plus(times(axis, u * size), times(across, v * size)));
+  const shape = getGuitarShape(Math.round(pose.guitarKind));
+
+  const outlines: Vec[][] = [
+    shape.body.map(([u, v]) => at(u, v)),
+    [at(shape.neckStart, 1.6), at(shape.neckEnd, 1.6)],
+    [at(shape.neckStart, -1.6), at(shape.neckEnd, -1.6)],
+    ...shape.extras.map((extra) => extra.map(([u, v]) => at(u, v)))
+  ];
+  const fretAt = shape.neckStart + 2 + pose.fret * (shape.neckEnd - shape.neckStart - 4);
+  return {
+    show,
+    outlines,
+    fretHand: at(fretAt, -2),
+    strumHand: at(Math.round(pose.guitarKind) === 2 ? -3.5 : 0.5, pose.strum * 4.5)
   };
 }
 

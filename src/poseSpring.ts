@@ -22,11 +22,13 @@ const stiffness: Partial<Record<keyof Pose, number>> = {
   rightArm: 16,
   rightElbow: 16,
   rightSwing: 16,
-  rightForeSwing: 14
+  rightForeSwing: 14,
+  guitarNeck: 12,
+  fret: 18
 };
 
 /** Angles that may wrap a full turn (a spin ending at 2π is the same as 0). */
-const wrapping = new Set<keyof Pose>(["yaw"]);
+const wrapping = new Set<keyof Pose>(["yaw", "leftArm", "rightArm"]);
 const maximumStepMs = 8;
 
 function wrapAngle(angle: number) {
