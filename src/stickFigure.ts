@@ -58,6 +58,11 @@ export type Pose = {
   grind: number;
   /** Whole-body roll in the frontal plane around the middle of the body (cartwheels). */
   bodyRoll: number;
+  /** Head turn relative to the body: positive looks towards his own right (screen right). */
+  headYaw: number;
+  /** 0..1: how firmly each foot is planted on the deck, following its tilt and height. */
+  leftFootOnBoard: number;
+  rightFootOnBoard: number;
 };
 
 export type Travel = {
@@ -140,7 +145,10 @@ export const restPose: Pose = {
   rightGripZ: 0,
   rightGrip: 0,
   grind: 0,
-  bodyRoll: 0
+  bodyRoll: 0,
+  headYaw: 0,
+  leftFootOnBoard: 0,
+  rightFootOnBoard: 0
 };
 
 function clamp01(value: number) {
@@ -204,7 +212,10 @@ function mirrorPose(pose: Pose): Pose {
     rightGripY: pose.leftGripY,
     rightGripZ: pose.leftGripZ,
     rightGrip: pose.leftGrip,
-    bodyRoll: -pose.bodyRoll
+    bodyRoll: -pose.bodyRoll,
+    headYaw: -pose.headYaw,
+    leftFootOnBoard: pose.rightFootOnBoard,
+    rightFootOnBoard: pose.leftFootOnBoard
   };
 }
 
@@ -295,12 +306,69 @@ const skateStance: Pose = {
   rightFootX: 11,
   leftFootLift: onBoardFootLift,
   rightFootLift: onBoardFootLift,
+  leftFootOnBoard: 1,
+  rightFootOnBoard: 1,
   leftArm: 1.35,
   leftElbow: 0.3,
   rightArm: 1.2,
   rightElbow: 0.3,
-  pitch: 0.06
+  pitch: 0.06,
+  // Riding along the board means looking out over the nose, not at the camera.
+  headYaw: 0.9,
+  headNod: 0.15
 };
+
+/** How the feet work a trick: kickflips flick the front foot out, heelflips back, shove-its scoop. */
+function getTrickFootwork(trick: Trick) {
+  const middle = trick.board(0.5);
+  const flips = trick.name !== "ollie" && !trick.grounded;
+  return {
+    flips,
+    flick: middle.roll === 0 ? 0 : -Math.sign(middle.roll),
+    scoop: middle.yaw !== 0 ? 1 : 0
+  };
+}
+
+/** Airborne part of a trick, `air` running 0..1 from pop to landing. */
+function trickInAir(trick: Trick, air: number, baseHeight = 0, extraHeight = 0): Pose {
+  const footwork = getTrickFootwork(trick);
+  const height = baseHeight + Math.sin(Math.PI * air) * (trick.height + extraHeight);
+  const tuck = Math.sin(Math.PI * air) * 10;
+  const board = trick.board(air);
+  // The back foot snaps the tail down while the front foot slides up towards the nose.
+  const slide = smoothStep(air / 0.18) * (1 - smoothStep((air - 0.35) / 0.4));
+  // Flip tricks: both feet leave the board for the rotation and catch it before landing.
+  const attached = footwork.flips
+    ? 1 - smoothStep((air - 0.1) / 0.12) + smoothStep((air - 0.72) / 0.12)
+    : 1;
+  const kick = Math.sin(Math.PI * clamp01((air - 0.1) / 0.4));
+  const tailStaysDown = Math.abs(board.pitch) < 1 ? 18 * Math.sin(Math.max(0, board.pitch)) : 0;
+
+  return {
+    ...skateStance,
+    airY: height,
+    hipDrop: tuck * 0.5,
+    pitch: 0.1,
+    leftFootLift: onBoardFootLift + tuck,
+    rightFootLift: onBoardFootLift + tuck,
+    leftFootOnBoard: attached,
+    rightFootOnBoard: attached,
+    rightFootX: 11 + 5 * slide,
+    rightFootZ: footwork.flick * 9 * kick,
+    leftFootZ: -footwork.scoop * 7 * kick,
+    boardLift: height + groundDeckLift + tuck * 0.7 + tailStaysDown,
+    boardRoll: board.roll,
+    boardPitch: board.pitch,
+    boardYaw: board.yaw,
+    leftArm: 1.95,
+    leftElbow: 0.4,
+    rightArm: 2.05,
+    rightElbow: 0.4,
+    // Watching the board spin under him.
+    headYaw: footwork.flips ? 0.4 : 0.7,
+    headNod: footwork.flips ? 0.75 : 0.35
+  };
+}
 
 /** A trick lasting 1.5 beats: crouch, pop, air, land. `t` runs 0..1.5. */
 function doTrick(trick: Trick, t: number, down: number): Pose {
@@ -309,51 +377,55 @@ function doTrick(trick: Trick, t: number, down: number): Pose {
     return {
       ...skateStance,
       pitch: -0.12 * hold,
-      leftFootLift: onBoardFootLift + 4 * hold,
       boardLift: groundDeckLift + 3 * hold,
       boardPitch: trick.board(0).pitch * hold,
       leftArm: 1.6,
       rightArm: 1.7,
       rightElbow: 0.1,
-      headNod: 0.3 * hold
+      headYaw: 0.9 - 0.3 * hold,
+      headNod: 0.15 + 0.35 * hold
     };
   }
 
   if (t < 0.3) {
+    // Crouch and look down at the board to line up the pop.
     const crouch = smoothStep(t / 0.25);
-    return { ...skateStance, hipDrop: 15 * crouch, pitch: 0.16 * crouch, leftArm: 0.6, rightArm: 0.5 };
-  }
-  if (t < 1.2) {
-    const air = (t - 0.3) / 0.9;
-    const height = Math.sin(Math.PI * air) * trick.height;
-    const tuck = Math.sin(Math.PI * air) * 10;
-    const board = trick.board(air);
     return {
       ...skateStance,
-      airY: height,
-      hipDrop: tuck * 0.5,
-      pitch: 0.1,
-      leftFootLift: onBoardFootLift + tuck,
-      rightFootLift: onBoardFootLift + tuck,
-      boardLift: height + groundDeckLift + tuck * 0.7,
-      boardRoll: board.roll,
-      boardPitch: board.pitch,
-      boardYaw: board.yaw,
-      leftArm: 1.95,
-      leftElbow: 0.4,
-      rightArm: 2.05,
-      rightElbow: 0.4
+      hipDrop: 15 * crouch,
+      pitch: 0.16 * crouch,
+      leftArm: 0.6,
+      rightArm: 0.5,
+      headYaw: lerp(0.9, 0.5, crouch),
+      headNod: lerp(0.15, 0.6, crouch)
     };
   }
+  if (t < 1.2) return trickInAir(trick, (t - 0.3) / 0.9);
+
   const landing = smoothStep((t - 1.2) / 0.3);
-  return { ...skateStance, hipDrop: 13 * (1 - landing) + down * 2, leftArm: 1.6, rightArm: 1.6 };
+  return {
+    ...skateStance,
+    hipDrop: 13 * (1 - landing) + down * 2,
+    leftArm: 1.6,
+    rightArm: 1.6,
+    headYaw: lerp(0.5, 0.9, landing),
+    headNod: lerp(0.5, 0.15, landing)
+  };
 }
 
 function skateSession({ seed, phrase, phraseBeat: t, down }: MoveContext): Pose {
   const [first, second] = pickTricks(`${seed}:tricks:${phrase}`, 2);
 
   if (t < 1) {
-    return { ...restPose, boardShow: 1, boardX: lerp(80, 0, smoothStep(t)), headTilt: 0.25, headNod: 0.5 };
+    // Watch the board roll in.
+    const arriving = smoothStep(t);
+    return {
+      ...restPose,
+      boardShow: 1,
+      boardX: lerp(80, 0, arriving),
+      headYaw: lerp(1.1, 0.2, arriving),
+      headNod: 0.2 + 0.4 * arriving
+    };
   }
   if (t < 1.6) {
     const leftOn = smoothStep((t - 1) / 0.3);
@@ -362,16 +434,19 @@ function skateSession({ seed, phrase, phraseBeat: t, down }: MoveContext): Pose 
       ...skateStance,
       leftFootX: lerp(-13, -9, leftOn),
       leftFootLift: onBoardFootLift * leftOn + Math.sin(Math.PI * leftOn) * 6,
+      leftFootOnBoard: leftOn * leftOn,
       rightFootX: lerp(13, 11, rightOn),
       rightFootLift: onBoardFootLift * rightOn + Math.sin(Math.PI * rightOn) * 6,
-      headNod: 0.4
+      rightFootOnBoard: rightOn * rightOn,
+      headYaw: lerp(0.2, 0.9, rightOn),
+      headNod: lerp(0.6, 0.15, rightOn)
     };
   }
   if (t < 2.3) return { ...skateStance, hipDrop: down * 4 };
   if (t < 3.8) return doTrick(first, t - 2.3, down);
-  if (t < 4.6) return { ...skateStance, hipDrop: down * 4, headNod: down * 0.4 };
+  if (t < 4.6) return { ...skateStance, hipDrop: down * 4, headNod: 0.15 + down * 0.3 };
   if (t < 6.1) return doTrick(second, t - 4.6, down);
-  if (t < 6.9) return { ...skateStance, hipDrop: down * 4, rightArm: 2.75, rightElbow: 0.2, headNod: down * 0.5 };
+  if (t < 6.9) return { ...skateStance, hipDrop: down * 4, rightArm: 2.75, rightElbow: 0.2, headNod: down * 0.4 };
 
   const off = smoothStep((t - 6.9) / 0.5);
   return {
@@ -381,7 +456,11 @@ function skateSession({ seed, phrase, phraseBeat: t, down }: MoveContext): Pose 
     leftFootX: lerp(-9, -13, off),
     rightFootX: lerp(11, 13, off),
     leftFootLift: onBoardFootLift * (1 - off),
-    rightFootLift: onBoardFootLift * (1 - off) + Math.sin(Math.PI * off) * 5
+    rightFootLift: onBoardFootLift * (1 - off) + Math.sin(Math.PI * off) * 5,
+    leftFootOnBoard: 1 - off,
+    rightFootOnBoard: 1 - smoothStep((t - 6.9) / 0.25),
+    headYaw: lerp(0.9, -0.9, smoothStep((t - 7) / 0.6)) * (1 - smoothStep((t - 7.5) / 0.4)),
+    headNod: 0.3
   };
 }
 
@@ -1072,7 +1151,7 @@ function getBarHands(phraseBeat: number, moves: number) {
 /** Fraction of the trip the body has covered by `phraseBeat`. */
 export function getTravelFraction(phraseBeat: number, plan?: TravelPlan) {
   if (!plan || plan.mode === "skate") return skateFraction(phraseBeat);
-  if (plan.mode === "skip") return clamp01((phraseBeat - skipStartBeat) / (skipEndBeat - skipStartBeat));
+  if (plan.mode === "skip") return skipFraction(phraseBeat);
   const { hands } = getBarHands(phraseBeat, plan.barMoves);
   return clamp01((hands[0] + hands[1]) / 2 / (plan.barMoves - 0.5));
 }
@@ -1082,8 +1161,17 @@ function turnTowards(t: number) {
 }
 
 // Skipping, one skip per beat (or two on longer trips): step onto a foot and hop off it while
-// the other knee drives up, then land on the other foot. The planted foot slides back exactly
-// as fast as the body moves, so it stays put on the floor.
+// the other knee drives up, then land on the other foot, always on the beat. He eases into it:
+// the first skips are small and grow with his speed, then settle again before he stops.
+function skipFraction(phraseBeat: number) {
+  const u = clamp01((phraseBeat - skipStartBeat) / (skipEndBeat - skipStartBeat));
+  const accel = 0.2;
+  const top = 1 / (1 - accel);
+  if (u < accel) return (0.5 * top * u * u) / accel;
+  if (u < 1 - accel) return 0.5 * top * accel + top * (u - accel);
+  return 1 - (0.5 * top * (1 - u) ** 2) / accel;
+}
+
 function skipAcross({ phraseBeat: t, down }: MoveContext, travel: Travel, plan: TravelPlan): Pose {
   const turn = turnTowards(t);
   const base: Pose = {
@@ -1091,45 +1179,52 @@ function skipAcross({ phraseBeat: t, down }: MoveContext, travel: Travel, plan: 
     yaw: travel.direction * (Math.PI / 2) * turn,
     leftFootX: lerp(-13, -4, turn),
     rightFootX: lerp(13, 4, turn),
-    hipDrop: down * 3
+    hipDrop: down * 2.5 * (1 - turn)
   };
-  if (t < skipStartBeat || t >= skipEndBeat) {
-    const settle = t >= skipEndBeat ? 1 - smoothStep((t - skipEndBeat) / 0.4) : smoothStep((t - 1.4) / 0.6);
-    return { ...base, hipDrop: down * 4 * settle + 3 * settle, leftSwing: 0.3 * settle, rightSwing: -0.3 * settle };
-  }
+  if (t < skipStartBeat || t >= skipEndBeat) return base;
 
   const skipBeats = 1 / plan.skipsPerBeat;
-  const speed = travel.distance / (skipEndBeat - skipStartBeat);
-  const contactStride = speed * skipBeats * skipContact;
-  const skipIndex = Math.floor((t - skipStartBeat) / skipBeats);
-  const u = (t - skipStartBeat) / skipBeats - skipIndex;
-  const leftPlanted = skipIndex % 2 === 0;
+  const travelled = (beat: number) => skipFraction(beat) * travel.distance;
+  const topSpeed = travel.distance / ((skipEndBeat - skipStartBeat) * 0.8);
+  const speedAt = (beat: number) => (travelled(beat + 0.01) - travelled(beat - 0.01)) / 0.02;
 
-  let planted: { z: number; lift: number };
-  let free: { z: number; lift: number };
-  let airY = 0;
-  if (u < skipContact) {
-    const step = u / skipContact;
-    const drive = smoothStep(step);
-    planted = { z: contactStride / 2 - contactStride * step, lift: 0 };
-    free = { z: lerp(-contactStride / 2, 7, drive), lift: 15 * drive };
-  } else {
-    const flight = (u - skipContact) / (1 - skipContact);
-    airY = Math.sin(Math.PI * flight) * 11;
-    planted = { z: -contactStride / 2, lift: Math.sin(Math.PI * flight) * 5 };
-    free = { z: lerp(7, contactStride / 2, smoothStep(flight)), lift: 15 * (1 - smoothStep(flight)) };
-  }
+  const skips = (t - skipStartBeat) / skipBeats;
+  const index = Math.floor(skips);
+  const u = skips - index;
+  const skipStart = skipStartBeat + index * skipBeats;
+  const takeoff = skipStart + skipBeats * skipContact;
+  const energy = clamp01(speedAt(t) / topSpeed);
+  // Distance covered while each foot is on the floor; the planted foot is pinned to that spot.
+  const contactStride = (start: number) => travelled(start + skipBeats * skipContact) - travelled(start);
+  const strideNow = contactStride(skipStart);
+  const stridePrevious = index > 0 ? contactStride(skipStart - skipBeats) : 0;
+  const strideNext = contactStride(skipStart + skipBeats);
+  const plantedSpot = travelled(skipStart) + strideNow / 2;
+
+  const planted = u < skipContact
+    ? { z: plantedSpot - travelled(t), lift: 0 }
+    : {
+        z: plantedSpot - travelled(takeoff),
+        lift: Math.sin(Math.PI * (u - skipContact) / (1 - skipContact)) * 5 * energy
+      };
+  // The free leg makes one smooth arc: from behind, knee driving up, down to the next landing.
+  const free = {
+    z: lerp(-stridePrevious / 2, strideNext / 2, smoothStep(u)),
+    lift: Math.sin(Math.PI * u) ** 1.3 * 16 * Math.max(0.35, energy)
+  };
+  const leftPlanted = index % 2 === 0;
   const left = leftPlanted ? planted : free;
   const right = leftPlanted ? free : planted;
-  // Arms swing big, opposite to the driving knee.
-  const armDrive = (leftPlanted ? 1 : -1) * Math.sin(Math.PI * Math.min(1, u / 0.7));
+  const flight = u < skipContact ? 0 : (u - skipContact) / (1 - skipContact);
+  // Arms swing continuously, opposite to the driving knee.
+  const armSwing = Math.sin(Math.PI * skips) * 1.05 * Math.max(0.3, energy);
 
   return {
     ...base,
-    airY,
-    pitch: 0.08,
-    hipDrop: u < skipContact ? Math.sin(Math.PI * (u / skipContact)) * 4 : 0,
-    headNod: 0.2,
+    airY: Math.sin(Math.PI * flight) * 12 * energy,
+    hipDrop: (u < skipContact ? Math.sin(Math.PI * (u / skipContact)) * 4 : 0) * energy,
+    pitch: 0.09 * energy,
+    headNod: 0.15 + 0.1 * Math.sin(Math.PI * 2 * u) * energy,
     leftFootZ: left.z,
     leftFootLift: left.lift,
     rightFootZ: right.z,
@@ -1138,10 +1233,10 @@ function skipAcross({ phraseBeat: t, down }: MoveContext, travel: Travel, plan: 
     rightArm: 0.12,
     leftElbow: 0,
     rightElbow: 0,
-    leftSwing: armDrive * 1.1,
-    rightSwing: -armDrive * 1.1,
-    leftForeSwing: 0.7,
-    rightForeSwing: 0.7
+    leftSwing: armSwing,
+    rightSwing: -armSwing,
+    leftForeSwing: 0.4 + 0.5 * energy,
+    rightForeSwing: 0.4 + 0.5 * energy
   };
 }
 
@@ -1239,28 +1334,66 @@ function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Po
   // Built riding towards screen right, mirrored for the other way.
   const pose = ((): Pose => {
     if (t < 1) {
-      return { ...restPose, boardShow: 1, boardX: lerp(-60, 0, smoothStep((t - 0.2) / 0.8)), headTilt: -0.2 };
+      const arriving = smoothStep((t - 0.2) / 0.8);
+      return {
+        ...restPose,
+        boardShow: 1,
+        boardX: lerp(-60, 0, arriving),
+        headYaw: lerp(-1.1, -0.2, arriving),
+        headNod: 0.2 + 0.4 * arriving
+      };
     }
     if (t < 1.5) {
       const on = smoothStep((t - 1) / 0.5);
       return {
         ...blendPoses(restPose, skateStance, on),
         boardShow: 1,
+        leftFootOnBoard: on * on,
+        rightFootOnBoard: on * on,
         rightFootLift: onBoardFootLift * on + Math.sin(Math.PI * on) * 6
       };
     }
     if (t < 3) {
-      // Two pushes with the back foot.
-      const push = ((t - 1.5) / 0.75) % 1;
-      const onGround = push < 0.6;
-      const sweep = onGround ? push / 0.6 : 1 - (push - 0.6) / 0.4;
+      // Two pushes: the back foot steps down beside the board, stays planted on the ground
+      // while the board rolls on past it, then steps back onto the tail.
+      const pushBeats = 0.75;
+      const cycleStart = 1.5 + Math.floor((t - 1.5) / pushBeats) * pushBeats;
+      const u = (t - cycleStart) / pushBeats;
+      const plantX = -3;
+      const plantedAt = cycleStart + pushBeats * 0.2;
+      const liftedAt = cycleStart + pushBeats * 0.65;
+      let foot: { x: number; z: number; lift: number; onBoard: number };
+      if (u < 0.2) {
+        const step = smoothStep(u / 0.2);
+        foot = {
+          x: lerp(-9, plantX, step),
+          z: 8 * step,
+          lift: onBoardFootLift * (1 - step) + Math.sin(Math.PI * step) * 3,
+          onBoard: (1 - step) ** 2
+        };
+      } else if (u < 0.65) {
+        foot = { x: plantX - (at(t) - at(plantedAt)), z: 8, lift: 0, onBoard: 0 };
+      } else {
+        const back = plantX - (at(liftedAt) - at(plantedAt));
+        const step = smoothStep((u - 0.65) / 0.35);
+        foot = {
+          x: lerp(back, -9, step),
+          z: 8 * (1 - step),
+          lift: onBoardFootLift * step + Math.sin(Math.PI * step) * 6,
+          onBoard: step ** 2
+        };
+      }
+      const pushing = u >= 0.2 && u < 0.65 ? Math.sin(Math.PI * (u - 0.2) / 0.45) : 0;
       return {
         ...skateStance,
-        pitch: 0.12,
-        hipDrop: 6,
-        leftFootX: lerp(-4, -24, sweep),
-        leftFootZ: 8,
-        leftFootLift: onGround ? 0 : onBoardFootLift * 0.6 + Math.sin(Math.PI * sweep) * 3
+        pitch: 0.12 + 0.06 * pushing,
+        hipDrop: 6 + 4 * pushing,
+        leftFootX: foot.x,
+        leftFootZ: foot.z,
+        leftFootLift: foot.lift,
+        leftFootOnBoard: foot.onBoard,
+        leftArm: 0.9 + 0.4 * pushing,
+        rightArm: 1.1 - 0.3 * pushing
       };
     }
 
@@ -1270,15 +1403,17 @@ function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Po
         // Ollie up onto the rail.
         const up = smoothStep((t - (railOnBeat - 0.35)) / 0.35);
         const arc = Math.sin(Math.PI * up) * 10;
+        const tilt = pop(up);
         return {
           ...skateStance,
           airY: railHeight * up + arc,
-          boardLift: groundDeckLift + railHeight * up + arc,
-          boardPitch: pop(up),
-          leftFootLift: onBoardFootLift,
-          rightFootLift: onBoardFootLift,
+          boardLift: groundDeckLift + railHeight * up + arc + 18 * Math.sin(Math.max(0, tilt)) * (1 - up),
+          boardPitch: tilt,
+          rightFootX: 11 + 4 * Math.sin(Math.PI * up),
           leftArm: 1.8,
-          rightArm: 1.9
+          rightArm: 1.9,
+          headYaw: 0.6,
+          headNod: 0.5
         };
       }
       if (t < railOffBeat) {
@@ -1291,6 +1426,7 @@ function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Po
           boardLift: groundDeckLift + railHeight,
           hipDrop: 5,
           lean: wobble,
+          headYaw: 1.0,
           leftArm: 1.55 + wobble * 3,
           rightArm: 1.45 - wobble * 3,
           headNod: 0.35
@@ -1322,24 +1458,7 @@ function skateAcross(context: MoveContext, travel: Travel, plan: TravelPlan): Po
       if (t < kickerLaunchBeat + 1.4) {
         // Big air off the lip with a trick, coming back down to the ground.
         const air = (t - kickerLaunchBeat) / 1.4;
-        const height = rampHeight * (1 - air) + Math.sin(Math.PI * air) * 46;
-        const board = trick.board(clamp01(air * 1.1));
-        const tuck = Math.sin(Math.PI * air) * 12;
-        return {
-          ...skateStance,
-          airY: height,
-          hipDrop: tuck * 0.5,
-          leftFootLift: onBoardFootLift + tuck,
-          rightFootLift: onBoardFootLift + tuck,
-          boardLift: groundDeckLift + height + tuck * 0.7,
-          boardRoll: board.roll,
-          boardPitch: board.pitch,
-          boardYaw: board.yaw,
-          leftArm: 2.1,
-          leftElbow: 0.4,
-          rightArm: 2.3,
-          rightElbow: 0.4
-        };
+        return trickInAir(trick, air, rampHeight * (1 - air), 46 - trick.height);
       }
       if (t < kickerLaunchBeat + 1.8) {
         const landing = smoothStep((t - kickerLaunchBeat - 1.4) / 0.3);
@@ -1622,7 +1741,7 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   const spine = rotateX(rotateZ(vec(0, 38, 0), -pose.lean), -pose.pitch);
   const neck = plus(hip, spine);
   const headTurn = (point: Vec) =>
-    rotateX(rotateZ(point, -(pose.lean * 1.5 + pose.headTilt)), -(pose.pitch + pose.headNod * 0.25));
+    rotateX(rotateZ(rotateY(point, pose.headYaw), -(pose.lean * 1.5 + pose.headTilt)), -(pose.pitch + pose.headNod * 0.25));
   const head = plus(neck, headTurn(vec(0, 16 - pose.headNod * 3, 0)));
   const shoulder = plus(neck, vec(0, -3, 0));
 
@@ -1663,8 +1782,16 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
 
   const leftHip = plus(hip, vec(-3, 0, 0));
   const rightHip = plus(hip, vec(3, 0, 0));
-  const leftFoot = vec(pose.leftFootX, pose.leftFootLift + pose.airY, pose.leftFootZ);
-  const rightFoot = vec(pose.rightFootX, pose.rightFootLift + pose.airY, pose.rightFootZ);
+  // Feet on the board sit on the deck's surface, following its height and tilt.
+  const onDeck = (x: number, z: number) => placeOnBoard(pose, vec(x - pose.boardX, 1, z * 0.4));
+  const freeLeft = vec(pose.leftFootX, pose.leftFootLift + pose.airY, pose.leftFootZ);
+  const freeRight = vec(pose.rightFootX, pose.rightFootLift + pose.airY, pose.rightFootZ);
+  const leftFoot = pose.leftFootOnBoard > 0
+    ? mixVec(freeLeft, onDeck(pose.leftFootX, pose.leftFootZ), pose.leftFootOnBoard)
+    : freeLeft;
+  const rightFoot = pose.rightFootOnBoard > 0
+    ? mixVec(freeRight, onDeck(pose.rightFootX, pose.rightFootZ), pose.rightFootOnBoard)
+    : freeRight;
   // Knees bend forwards, splaying a little outwards so they still read from the front.
   const leftKnee = solveJoint(leftHip, leftFoot, 26, 26, vec(-0.45, 0, 0.9));
   const rightKnee = solveJoint(rightHip, rightFoot, 26, 26, vec(0.45, 0, 0.9));
@@ -1680,6 +1807,15 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
       `a${radius} ${radius} 0 1 0 ${-radius * 2} 0 a${radius} ${radius} 0 1 0 ${radius * 2} 0`,
     `M${format(leftCup)} Q${format(bandTop)} ${format(rightCup)}`
   ];
+
+  // A little nose shows which way he is looking once the head turns away from the camera.
+  const facing = rotateY(headTurn(vec(0, 0, 1)), pose.yaw);
+  const sideways = Math.hypot(facing.x, facing.y);
+  if (sideways > 0.3) {
+    const noseBase = plus(head, headTurn(vec(0, -1, radius)));
+    const noseTip = plus(head, headTurn(vec(0, -3, radius + 4 * Math.min(1, (sideways - 0.3) / 0.4))));
+    thin.push(line([noseBase, noseTip]));
+  }
   const thick = [cupStroke(leftCup), cupStroke(rightCup)];
 
   if (pose.boardShow >= 0.5) {
@@ -1707,12 +1843,16 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   };
 }
 
+/** A point on the board (board-local: x along the deck, y up from the deck, z across it) in the body frame. */
+function placeOnBoard(pose: Pose, point: Vec) {
+  return plus(
+    rotateY(rotateZ(rotateX(point, pose.boardRoll), pose.boardPitch), pose.boardYaw),
+    vec(pose.boardX, pose.boardLift, 0)
+  );
+}
+
 function getBoardPaths(pose: Pose, format: (point: Vec) => string, line: (points: Vec[]) => string) {
-  const place = (point: Vec) =>
-    plus(
-      rotateY(rotateZ(rotateX(point, pose.boardRoll), pose.boardPitch), pose.boardYaw),
-      vec(pose.boardX, pose.boardLift, 0)
-    );
+  const place = (point: Vec) => placeOnBoard(pose, point);
 
   // Deck outline: a stadium shape with kicked-up nose and tail.
   const outline: Vec[] = [];

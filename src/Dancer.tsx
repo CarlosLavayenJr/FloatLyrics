@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { createAmbience, type AmbienceView } from "./ambience";
 import type { DanceProfile } from "./danceStyles";
+import { createPoseSpring } from "./poseSpring";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
 import type { SpotifyPlayback } from "./lib/spotify";
 import {
@@ -114,6 +115,7 @@ export default function Dancer({
     let headphones = 0;
     let reachForCups = 0;
     const ambience = createAmbience();
+    const poseSpring = createPoseSpring();
     let wind = 0;
     let head: AmbienceView["head"] = null;
     let notesFromHeadphones = false;
@@ -332,7 +334,8 @@ export default function Dancer({
       const worn = headphones * phraseHeadphones.worn;
       const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
 
-      const pose = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile), energy), wind);
+      const target = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile), energy), wind);
+      const pose = reducedMotion ? target : poseSpring.update(target, deltaMs);
       const drawing = getStickDrawing(pose, worn, reach);
       figure.shadow.setAttribute("d", drawing.shadow);
       figure.shadow.style.opacity = String(drawing.shadowOpacity);

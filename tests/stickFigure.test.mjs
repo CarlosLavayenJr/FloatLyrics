@@ -8,6 +8,7 @@ import {
   getTravelFraction,
   getTravelPose,
   getTravelProps,
+  getTrickPose,
   phraseBeats,
   trickNames
 } from "../.test-build/stickFigure.js";
@@ -136,4 +137,26 @@ test("move choice is deterministic per song", () => {
     getDancePose("Song|Artist", 40.3, 120, false),
     getDancePose("Song|Artist", 40.3, 120, false)
   );
+});
+
+test("the pose spring settles on its target and never unwinds a full turn", async () => {
+  const { createPoseSpring } = await import("../.test-build/poseSpring.js");
+  const spring = createPoseSpring();
+  const start = getMovePose("bounce", 0);
+  spring.update(start, 16);
+  const target = { ...start, yaw: 2 * Math.PI - 0.05, leftArm: 2.5, leftFootLift: 9 };
+  const first = spring.update(target, 16);
+  assert.equal(first.leftFootLift, 9, "feet are never smoothed");
+  assert.ok(Math.abs(first.yaw) < 0.1, "spin wraps to the nearest equivalent angle");
+  let settled = first;
+  for (let frame = 0; frame < 120; frame += 1) settled = spring.update(target, 16);
+  assert.ok(Math.abs(settled.leftArm - 2.5) < 0.01);
+  assert.ok(Math.abs(Math.cos(settled.yaw) - Math.cos(target.yaw)) < 0.01);
+});
+
+test("feet on the board follow the deck when it tilts", () => {
+  const riding = getTrickPose("manual", 0.75);
+  const drawing = getStickDrawing(riding, 0, 0);
+  assertFinitePath(drawing.thin, "manual");
+  assert.ok(riding.leftFootOnBoard === 1 && riding.boardPitch > 0.1);
 });
