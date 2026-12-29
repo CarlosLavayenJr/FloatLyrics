@@ -8,6 +8,10 @@
 
 import type { SectionKind } from "./lib/sections";
 import type { SceneName } from "./scenery";
+import type { CallName } from "./figureLayers";
+
+/** Words in a line that start a dance (from its first beat) or a called step, e.g. "to the left". */
+export type LyricCue = { words: RegExp; move?: string; call?: CallName };
 
 export type TrackInfo = {
   title: string;
@@ -31,6 +35,8 @@ export type DanceProfile = {
   outfit: Outfit;
   /** The backdrop behind him (scenery.ts). */
   scene: SceneName;
+  /** Lyric cues from the easter egg. */
+  cues: LyricCue[];
 };
 
 export type HatName = "none" | "cap" | "backwards-cap" | "beanie" | "cowboy" | "bucket";
@@ -60,6 +66,7 @@ type EasterEgg = {
   travel?: DanceProfile["travel"];
   sections?: DanceProfile["sections"];
   outfit?: Partial<Outfit>;
+  cues?: LyricCue[];
 };
 
 // Checked in order; the first style whose genre, artist, or title pattern matches wins.
@@ -317,9 +324,14 @@ export const easterEggs: EasterEgg[] = [
     moves: { headbang: 4 }
   },
   // Songs with their own dance
-  { name: "Y.M.C.A.", title: /y\.?\s?m\.?\s?c\.?\s?a/i, signature: "ymca" },
-  { name: "Macarena", title: /macarena/i, signature: "macarena" },
-  { name: "Gangnam Style", title: /gangnam|^gentleman$/i, signature: "gangnam" },
+  { name: "Y.M.C.A.", title: /y\.?\s?m\.?\s?c\.?\s?a/i, signature: "ymca", cues: [{ words: /y\.?\s?m\.?\s?c\.?\s?a/i, move: "ymca" }] },
+  { name: "Macarena", title: /macarena/i, signature: "macarena", cues: [{ words: /macarena/i, move: "macarena" }] },
+  {
+    name: "Gangnam Style",
+    title: /gangnam|^gentleman$/i,
+    signature: "gangnam",
+    cues: [{ words: /gangnam style/i, move: "gangnam" }, { words: /sexy lady/i, call: "lasso" }]
+  },
   { name: "Thriller", title: /^thriller/i, signature: "thriller", moves: { moonwalk: 4 } },
   { name: "Smooth Criminal", title: /smooth criminal/i, signature: "criminal-lean", moves: { moonwalk: 5 } },
   { name: "Billie Jean", title: /billie jean|beat it|bad\b.*michael/i, signature: "moonwalk" },
@@ -328,7 +340,7 @@ export const easterEggs: EasterEgg[] = [
   { name: "Chicken Dance", title: /chicken dance|der ententanz|vogeltanz/i, signature: "chicken-dance" },
   { name: "The Twist", title: /^the twist$|twist and shout|let'?s twist again|la bamba/i, signature: "twist" },
   { name: "Walk Like an Egyptian", title: /walk like an egyptian/i, signature: "egyptian" },
-  { name: "Single Ladies", title: /single ladies/i, signature: "single-ladies" },
+  { name: "Single Ladies", title: /single ladies/i, signature: "single-ladies", cues: [{ words: /put a ring on it/i, move: "single-ladies" }] },
   { name: "Vogue", title: /^vogue$|^express yourself$/i, signature: "vogue" },
   { name: "Teach Me How to Dougie", title: /dougie/i, signature: "dougie" },
   { name: "Watch Me (Whip/Nae Nae)", title: /watch me.*whip|whip.*nae nae|^nae nae$/i, signature: "whip-nae-nae" },
@@ -337,7 +349,38 @@ export const easterEggs: EasterEgg[] = [
   { name: "Rasputin", title: /^rasputin|kalinka|katyusha|cossack/i, signature: "kazachok" },
   { name: "Lord of the Dance", title: /riverdance|lord of the dance|whiskey in the jar|i'?m shipping up to boston/i, signature: "riverdance" },
   { name: "Mundian To Bach Ke", title: /mundian to bach|tunak tunak|jind mahi/i, signature: "bhangra" },
-  { name: "Cotton Eye Joe", title: /cotton eye joe|achy breaky|cha cha slide|cupid shuffle|electric slide|boot scootin|copperhead road/i, signature: "line-dance" },
+  {
+    name: "Cha Cha Slide",
+    title: /cha cha slide/i,
+    signature: "line-dance",
+    cues: [
+      { words: /to the left/i, call: "left" },
+      { words: /to the right/i, call: "right" },
+      { words: /take it back/i, call: "back" },
+      { words: /one hop/i, call: "hop" },
+      { words: /right foot/i, call: "stomp-right" },
+      { words: /left foot/i, call: "stomp-left" },
+      { words: /criss.?cross/i, call: "criss-cross" },
+      { words: /how low/i, call: "low" },
+      { words: /clap your hands/i, call: "clap" },
+      { words: /reverse/i, call: "reverse" },
+      { words: /hands on your knees/i, call: "knees" },
+      { words: /cha cha/i, call: "cha-cha" }
+    ]
+  },
+  {
+    name: "Cupid Shuffle",
+    title: /cupid shuffle/i,
+    signature: "line-dance",
+    cues: [
+      { words: /to the right/i, call: "right" },
+      { words: /to the left/i, call: "left" },
+      { words: /kick/i, call: "stomp-right" },
+      { words: /walk it/i, call: "reverse" }
+    ]
+  },
+  { name: "Cotton Eye Joe", title: /cotton eye joe/i, signature: "hoedown" },
+  { name: "Line dances", title: /achy breaky|electric slide|boot scootin|copperhead road/i, signature: "line-dance" },
   { name: "Old Town Road", title: /old town road/i, signature: "line-dance", moves: { "two-step": 4 } },
   { name: "Party Rock", title: /party rock anthem|everyday i'?m shufflin/i, signature: "shuffle" },
   { name: "Sandstorm", title: /^sandstorm|turn down for what|^pump it$|^levels$/i, signature: "fist-pump" },
@@ -428,7 +471,7 @@ function describe(moves: Record<string, number>) {
 }
 
 export function getDanceProfile(track: TrackInfo | null): DanceProfile {
-  if (!track) return { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none" }, scene: "none" };
+  if (!track) return { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none" }, scene: "none", cues: [] };
 
   const style = genreStyles.find((candidate) =>
     track.genres.some((genre) => candidate.genres.test(genre)) ||
@@ -460,6 +503,7 @@ export function getDanceProfile(track: TrackInfo | null): DanceProfile {
     travel,
     sections,
     outfit,
-    scene: style?.scene ?? "none"
+    scene: style?.scene ?? "none",
+    cues: egg?.cues ?? []
   };
 }

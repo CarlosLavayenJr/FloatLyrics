@@ -330,3 +330,167 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
   }
   return blendPoses(base, act, amount);
 }
+
+// ---------------------------------------------------------------------------
+// Called steps: songs that tell you what to do (the Cha Cha Slide), plus Gangnam's lasso.
+
+export type CallName =
+  | "left" | "right" | "back" | "hop" | "stomp-right" | "stomp-left" | "cha-cha" | "criss-cross"
+  | "low" | "clap" | "reverse" | "knees" | "lasso";
+
+export const callSeconds = 2.2;
+
+/** A called step `seconds` in, over the dance underneath; null once it's done. */
+export function getCallPose(name: CallName, seconds: number, beat: number, base: Pose): Pose | null {
+  if (seconds < 0 || seconds > callSeconds) return null;
+  const amount = smoothStep(seconds / 0.2) * (1 - smoothStep((seconds - (callSeconds - 0.35)) / 0.35));
+  const u = clamp01(seconds / callSeconds);
+  const step = Math.sin(Math.PI * beat);
+  const bounce = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
+  // Slides travel a little then drift back as the call ends.
+  const travel = Math.sin(Math.PI * u);
+  let act: Pose = { ...restPose, hipDrop: 3 + bounce * 3 };
+
+  switch (name) {
+    case "left":
+    case "right": {
+      const side = name === "left" ? -1 : 1;
+      act = {
+        ...act,
+        shiftX: base.shiftX + side * 16 * travel,
+        lean: -side * 0.08,
+        leftFootX: -12 + side * Math.max(0, step) * 6,
+        rightFootX: 12 + side * Math.max(0, step) * 6,
+        leftFootLift: Math.max(0, step) * 4,
+        leftArm: 0.6,
+        rightArm: 0.6,
+        leftElbow: 1.4,
+        rightElbow: 1.4
+      };
+      break;
+    }
+    case "back": {
+      const hop = Math.max(0, Math.sin(2 * Math.PI * beat));
+      act = { ...act, yaw: 0.6, airY: hop * 6, leftFootZ: -8 * travel, rightFootZ: -6 * travel, pitch: 0.1, leftArm: 0.5, rightArm: 0.5, leftElbow: 1.2, rightElbow: 1.2 };
+      break;
+    }
+    case "hop": {
+      const hop = Math.sin(Math.PI * clamp01((seconds - 0.4) / 0.7));
+      act = { ...act, airY: Math.max(0, hop) * 18, leftArm: 1.2, rightArm: 1.2, leftFootLift: Math.max(0, hop) * 6, rightFootLift: Math.max(0, hop) * 6 };
+      break;
+    }
+    case "stomp-right":
+    case "stomp-left": {
+      const lift = Math.max(0, Math.sin(Math.PI * ((seconds * 1.8) % 1)));
+      const right = name === "stomp-right";
+      act = {
+        ...act,
+        rightFootLift: right ? lift * 14 : 0,
+        leftFootLift: right ? 0 : lift * 14,
+        rightFootZ: right ? 6 : 0,
+        leftFootZ: right ? 0 : 6,
+        leftArm: 0.4 + lift * 0.4,
+        rightArm: 0.4 + lift * 0.4,
+        leftElbow: 1.8,
+        rightElbow: 1.8,
+        headNod: lift * 0.4
+      };
+      break;
+    }
+    case "cha-cha": {
+      const quick = Math.sin(4 * Math.PI * beat);
+      act = {
+        ...act,
+        hipX: Math.sin(2 * Math.PI * beat) * 5,
+        lean: Math.sin(2 * Math.PI * beat) * 0.06,
+        leftFootLift: Math.max(0, quick) * 4,
+        rightFootLift: Math.max(0, -quick) * 4,
+        leftArm: 0.9,
+        rightArm: 0.9,
+        leftElbow: 1.5,
+        rightElbow: 1.5
+      };
+      break;
+    }
+    case "criss-cross": {
+      const crossed = Math.floor(seconds * 2.4) % 2 === 1;
+      const hop = Math.abs(Math.sin(Math.PI * seconds * 2.4));
+      act = { ...act, airY: hop * 8, leftFootX: crossed ? 6 : -12, rightFootX: crossed ? -6 : 12, leftArm: 1.3, rightArm: 1.3 };
+      break;
+    }
+    case "low": {
+      const down = smoothStep(u / 0.7);
+      act = { ...act, hipDrop: 6 + 26 * down, pitch: 0.15 * down, leftArm: 1.4, rightArm: 1.4, leftElbow: 0.3, rightElbow: 0.3 };
+      break;
+    }
+    case "clap": {
+      const apart = 0.5 + 0.5 * Math.cos(seconds * Math.PI * 5);
+      act = {
+        ...act,
+        leftGripX: -1 - 6 * apart, leftGripY: 92, leftGripZ: 14, leftGrip: 1,
+        rightGripX: 1 + 6 * apart, rightGripY: 92, rightGripZ: 14, rightGrip: 1
+      };
+      break;
+    }
+    case "reverse": act = { ...act, yaw: 2 * Math.PI * smoothStep((seconds - 0.2) / 1.2) }; break;
+    case "knees": {
+      act = {
+        ...act,
+        hipDrop: 12 + bounce * 4,
+        pitch: 0.35,
+        leftGripX: -10, leftGripY: 30, leftGripZ: 8, leftGrip: 1,
+        rightGripX: 10, rightGripY: 30, rightGripZ: 8, rightGrip: 1
+      };
+      break;
+    }
+    case "lasso": {
+      const gallop = 0.5 + 0.5 * Math.cos(4 * Math.PI * beat);
+      act = {
+        ...act,
+        hipDrop: gallop * 6,
+        rightArm: 2.8,
+        rightElbow: 0.5 + 0.5 * Math.sin(4 * Math.PI * beat),
+        leftArm: 0.9,
+        leftElbow: 1.9,
+        leftFootLift: Math.max(0, Math.sin(2 * Math.PI * beat)) * 8,
+        rightFootLift: Math.max(0, -Math.sin(2 * Math.PI * beat)) * 8
+      };
+      break;
+    }
+  }
+  return blendPoses(base, act, amount);
+}
+
+// ---------------------------------------------------------------------------
+// Rap hands: fast, dense lines get the rapper's chopping, pointing hands.
+
+/** Characters sung per second; rap verses run well above sung melodies. */
+export function getLineDensity(text: string, durationMs: number) {
+  const letters = text.replace(/[^\p{L}\p{N}]/gu, "").length;
+  return durationMs > 0 ? letters / (durationMs / 1000) : 0;
+}
+
+export const rapDensity = 13;
+
+export function getRapHandsPose(base: Pose, beat: number, seconds: number, lineSeconds: number): Pose {
+  const amount = smoothStep(seconds / 0.2) * (1 - smoothStep((seconds - (lineSeconds - 0.3)) / 0.3));
+  if (amount <= 0) return base;
+  const chop = Math.sin(4 * Math.PI * beat);
+  const point = Math.floor(beat * 2) % 2 === 0;
+  const act: Pose = {
+    ...base,
+    leftHandOnCup: 0,
+    rightHandOnCup: 0,
+    rightGripX: 7,
+    rightGripY: 88 + chop * 7,
+    rightGripZ: 18 + Math.max(0, chop) * 6,
+    rightGrip: 1,
+    leftGripX: point ? -10 : -6,
+    leftGripY: point ? 96 : 80,
+    leftGripZ: point ? 24 : 12,
+    leftGrip: 1,
+    headNod: base.headNod + 0.25 * (0.5 + 0.5 * Math.cos(2 * Math.PI * beat)),
+    pitch: base.pitch + 0.06
+  };
+  return blendPoses(base, act, amount);
+}

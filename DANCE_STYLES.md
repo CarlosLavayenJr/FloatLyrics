@@ -42,84 +42,87 @@ easter egg's signature or the style's favourite moves.
 
 ## Easter eggs
 
-| Name | Title | Artist | Signature move | Extra moves | Song sections | Travel |
-| --- | --- | --- | --- | --- | --- | --- |
-| Stairway to Heaven | `stairway to heaven` | — | — | acoustic-guitar ×5, electric-guitar ×4, sway ×3 | intro → acoustic-guitar, instrumental → guitar-solo, outro → guitar-solo | — |
-| Hotel California | `hotel california` | — | — | acoustic-guitar ×4, electric-guitar ×4, sway ×3 | intro → acoustic-guitar, instrumental → guitar-solo, outro → guitar-solo | — |
-| Acoustic intros | `wish you were here\|nothing else matters\|fade to black\|patience\|more than a feeling\|blackbird\|tears in heaven` | — | — | — | intro → acoustic-guitar, instrumental → guitar-solo | — |
-| Epic outro solos | `free bird\|comfortably numb\|november rain\|layla\|while my guitar gently weeps\|bohemian rhapsody` | — | — | headbang ×4 | instrumental → guitar-solo, outro → guitar-solo | — |
-| Y.M.C.A. | `y\.?\s?m\.?\s?c\.?\s?a` | — | ymca | — | — | — |
-| Macarena | `macarena` | — | macarena | — | — | — |
-| Gangnam Style | `gangnam\|^gentleman$` | — | gangnam | — | — | — |
-| Thriller | `^thriller` | — | thriller | moonwalk ×4 | — | — |
-| Smooth Criminal | `smooth criminal` | — | criminal-lean | moonwalk ×5 | — | — |
-| Billie Jean | `billie jean\|beat it\|bad\b.*michael` | — | moonwalk | — | — | — |
-| Rickroll | `never gonna give you up` | — | rickroll | — | — | — |
-| The Carlton | `it'?s not unusual` | — | carlton | — | — | — |
-| Chicken Dance | `chicken dance\|der ententanz\|vogeltanz` | — | chicken-dance | — | — | — |
-| The Twist | `^the twist$\|twist and shout\|let'?s twist again\|la bamba` | — | twist | — | — | — |
-| Walk Like an Egyptian | `walk like an egyptian` | — | egyptian | — | — | — |
-| Single Ladies | `single ladies` | — | single-ladies | — | — | — |
-| Vogue | `^vogue$\|^express yourself$` | — | vogue | — | — | — |
-| Teach Me How to Dougie | `dougie` | — | dougie | — | — | — |
-| Watch Me (Whip/Nae Nae) | `watch me.*whip\|whip.*nae nae\|^nae nae$` | — | whip-nae-nae | — | — | — |
-| Milly Rock | `milly rock` | — | milly-rock | — | — | — |
-| Stanky Legg | `stanky leg` | — | stanky-leg | — | — | — |
-| Rasputin | `^rasputin\|kalinka\|katyusha\|cossack` | — | kazachok | — | — | — |
-| Lord of the Dance | `riverdance\|lord of the dance\|whiskey in the jar\|i'?m shipping up to boston` | — | riverdance | — | — | — |
-| Mundian To Bach Ke | `mundian to bach\|tunak tunak\|jind mahi` | — | bhangra | — | — | — |
-| Cotton Eye Joe | `cotton eye joe\|achy breaky\|cha cha slide\|cupid shuffle\|electric slide\|boot scootin\|copperhead road` | — | line-dance | — | — | — |
-| Old Town Road | `old town road` | — | line-dance | two-step ×4 | — | — |
-| Party Rock | `party rock anthem\|everyday i'?m shufflin` | — | shuffle | — | — | — |
-| Sandstorm | `^sandstorm\|turn down for what\|^pump it$\|^levels$` | — | fist-pump | — | — | — |
-| Jump Around | `jump around\|^jump$\|^kernkraft\|^insomnia$` | — | hype | — | — | — |
-| Mo Bamba | `mo bamba\|sicko mode\|goosebumps\|highest in the room\|^fein$` | — | pogo | — | — | — |
-| Mr. Brightside | `mr\.? brightside\|basket case\|all the small things\|american idiot` | — | pogo | air-drums ×3 | — | — |
-| We Will Rock You | `we will rock you` | — | clap | headbang ×3 | — | — |
-| Hey Jude | `hey jude\|sweet caroline\|don'?t look back in anger\|wonderwall live` | — | arm-wave | sway ×5 | — | — |
-| Disco classics | `stayin'? alive\|dancing queen\|i will survive\|le freak\|september\|boogie wonderland\|got to be real\|funkytown\|ymca` | — | disco | — | — | — |
-| Uptown Funk | `uptown funk\|24k magic\|treasure\|happy$\|^yeah!?$\|superstition` | — | two-step | moonwalk ×3 | — | — |
-| Ice Ice Baby | `ice ice baby\|u can'?t touch this\|bust a move\|2 legit` | — | running-man | — | — | — |
-| Waka Waka | `waka waka\|mas que nada\|hips don'?t lie\|magalenha\|aquarela` | — | samba | — | — | — |
-| Despacito | `despacito\|obsesi[oó]n\|propuesta indecente\|bailando` | — | bachata | — | — | — |
-| Air drums | `^africa$\|^one$` | — | air-drums | — | — | — |
-| Drum solos | `in the air tonight\|moby dick\|^toad$\|wipe ?out\|rosanna\|^yyz$\|tom sawyer\|sing,? sing,? sing\|hot for teacher\|^the mule$\|^walk this way$\|^rat salad$\|^aja$` | — | air-drums | — | instrumental → drum-solo, outro → drum-solo, intro → drum-solo | — |
-| Take On Me | `take on me\|^footloose\|don'?t stop me now\|walking on sunshine\|livin'? la vida loca` | — | sprinkler | disco ×3 | — | — |
-| Lose Yourself | `lose yourself\|still d\.?r\.?e\|in da club\|hypnotize\|juicy\|nuthin'? but a .g. thang` | — | head-bop | — | — | — |
-| Breakbeat | `it'?s like that\|apache\|the mexican\|planet rock\|jump on it` | — | breakdance | — | — | — |
-| Finger hearts | `dynamite\|butter\|ddu-du\|how you like that\|pink venom\|fancy\|super shy\|ditto\|hype boy` | — | hand-heart | — | — | — |
-| Thunderous DJ | `^animals$\|^titanium$\|^wake me up$\|^clarity$\|^strobe$\|^one more time$` | — | dj-scratch | — | — | — |
-| Wayne's World | `bohemian rhapsody` | — | — | headbang ×7 | — | — |
-| Teen Spirit | `smells like teen spirit` | — | — | headbang ×6, pogo ×3 | — | skate ×4 |
-| Eye of the Tiger | `eye of the tiger\|gonna fly now\|lose control\|till i collapse` | — | — | hype ×8 | — | skip ×3 |
-| Tony Hawk mode | `^superman$` | `goldfinger` | — | skate ×10 | — | skate ×10, skip ×0, bars ×0 |
-| Tony Hawk mode | `^guerrilla radio$\|^police truck$\|^when worlds collide$\|^no cigar$` | — | — | skate ×10 | — | skate ×10, skip ×0, bars ×0 |
-| Capoeira | `parana[uê]\|capoeira\|berimbau` | — | capoeira | — | — | — |
-| Campfire classics | `^wonderwall\|^hallelujah\|^blackbird\|wish you were here\|tears in heaven\|more than words\|^fast car\|^the a team\|^skinny love\|^creep \(acoustic\|^banana pancakes\|^better together\|^upside down$\|^sitting,? waiting,? wishing\|^riptide\|^ho hey\|^i will wait\|^budapest\|^let her go` | — | acoustic-guitar | — | — | — |
-| Guitar heroes | `sweet child o'? ?mine\|johnny b\.? goode\|smoke on the water\|thunderstruck\|back in black\|enter sandman\|highway to hell\|crazy train\|paranoid\|eruption\|seven nation army\|free bird\|layla\|purple haze\|master of puppets\|through the fire and flames\|cliffs of dover\|sultans of swing` | — | electric-guitar | — | — | — |
-| Michael Jackson | — | `michael jackson\|jackson 5` | — | moonwalk ×8, criminal-lean ×2, robot ×1 | — | — |
-| Beyoncé | — | `beyonc[eé]\|destiny'?s child` | — | single-ladies ×6, vogue ×2 | — | — |
-| Madonna | — | `madonna` | — | vogue ×7 | — | — |
-| Lady Gaga | — | `lady gaga` | — | vogue ×4, hand-heart ×2 | — | — |
-| Robots | — | `daft punk\|kraftwerk\|justice\b` | — | robot ×7, dj-scratch ×2 | — | — |
-| PSY | — | `^psy$` | — | gangnam ×7 | — | — |
-| K-pop idols | — | `\bbts\b\|blackpink\|twice\|newjeans\|stray kids\|seventeen\|le sserafim\|aespa\|itzy\|exo\b\|big ?bang\|red velvet\|ive\b` | — | hand-heart ×6, arm-wave ×3 | — | — |
-| Travis Scott | — | `travis scott` | — | pogo ×7 | — | — |
-| Bruno Mars | — | `bruno mars\|silk sonic` | — | two-step ×6, moonwalk ×3 | — | — |
-| Jack Johnson | — | `jack johnson` | — | acoustic-guitar ×9, sway ×3 | — | skate ×2 |
-| Elvis | — | `elvis presley` | — | twist ×6, electric-guitar ×3 | — | — |
-| Boney M | — | `boney m` | — | kazachok ×5, disco ×5 | — | — |
-| ABBA and the Bee Gees | — | `^abba$\|bee gees\|donna summer\|chic\b\|earth,? wind` | — | disco ×8, vogue ×2 | — | — |
-| MC Hammer | — | `mc hammer\|vanilla ice` | — | running-man ×7 | — | — |
-| Eminem | — | `eminem` | — | head-bop ×7 | — | — |
-| Village People | — | `village people` | ymca | — | — | — |
-| Shakira | — | `shakira` | — | samba ×3, bachata ×3, salsa ×3 | — | — |
-| Bad Bunny | — | `bad bunny` | — | bachata ×3, two-step ×3, hand-heart ×1 | — | — |
-| Ed Sheeran | — | `ed sheeran` | — | acoustic-guitar ×6, two-step ×2 | — | — |
-| Queen | — | `^queen$` | — | electric-guitar ×4, air-guitar ×3, clap ×3 | — | — |
-| AC/DC | — | `ac\/?dc` | — | electric-guitar ×8, headbang ×4 | — | — |
-| Skrillex | — | `skrillex\|deadmau5\|calvin harris\|avicii\|david guetta\|martin garrix\|fred again\|swedish house mafia` | — | dj-scratch ×6, fist-pump ×4, shuffle ×3 | — | — |
-| Tony Hawk soundtrack | — | `goldfinger\|rage against the machine\|the dead kennedys\|suicidal tendencies\|millencolin\|bad religion` | — | skate ×6 | — | skate ×6 |
+| Name | Title | Artist | Signature move | Extra moves | Song sections | Lyric cues | Travel |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Stairway to Heaven | `stairway to heaven` | — | — | acoustic-guitar ×5, electric-guitar ×4, sway ×3 | intro → acoustic-guitar, instrumental → guitar-solo, outro → guitar-solo | — | — |
+| Hotel California | `hotel california` | — | — | acoustic-guitar ×4, electric-guitar ×4, sway ×3 | intro → acoustic-guitar, instrumental → guitar-solo, outro → guitar-solo | — | — |
+| Acoustic intros | `wish you were here\|nothing else matters\|fade to black\|patience\|more than a feeling\|blackbird\|tears in heaven` | — | — | — | intro → acoustic-guitar, instrumental → guitar-solo | — | — |
+| Epic outro solos | `free bird\|comfortably numb\|november rain\|layla\|while my guitar gently weeps\|bohemian rhapsody` | — | — | headbang ×4 | instrumental → guitar-solo, outro → guitar-solo | — | — |
+| Y.M.C.A. | `y\.?\s?m\.?\s?c\.?\s?a` | — | ymca | — | — | `y\.?\s?m\.?\s?c\.?\s?a` → ymca | — |
+| Macarena | `macarena` | — | macarena | — | — | `macarena` → macarena | — |
+| Gangnam Style | `gangnam\|^gentleman$` | — | gangnam | — | — | `gangnam style` → gangnam<br>`sexy lady` → lasso | — |
+| Thriller | `^thriller` | — | thriller | moonwalk ×4 | — | — | — |
+| Smooth Criminal | `smooth criminal` | — | criminal-lean | moonwalk ×5 | — | — | — |
+| Billie Jean | `billie jean\|beat it\|bad\b.*michael` | — | moonwalk | — | — | — | — |
+| Rickroll | `never gonna give you up` | — | rickroll | — | — | — | — |
+| The Carlton | `it'?s not unusual` | — | carlton | — | — | — | — |
+| Chicken Dance | `chicken dance\|der ententanz\|vogeltanz` | — | chicken-dance | — | — | — | — |
+| The Twist | `^the twist$\|twist and shout\|let'?s twist again\|la bamba` | — | twist | — | — | — | — |
+| Walk Like an Egyptian | `walk like an egyptian` | — | egyptian | — | — | — | — |
+| Single Ladies | `single ladies` | — | single-ladies | — | — | `put a ring on it` → single-ladies | — |
+| Vogue | `^vogue$\|^express yourself$` | — | vogue | — | — | — | — |
+| Teach Me How to Dougie | `dougie` | — | dougie | — | — | — | — |
+| Watch Me (Whip/Nae Nae) | `watch me.*whip\|whip.*nae nae\|^nae nae$` | — | whip-nae-nae | — | — | — | — |
+| Milly Rock | `milly rock` | — | milly-rock | — | — | — | — |
+| Stanky Legg | `stanky leg` | — | stanky-leg | — | — | — | — |
+| Rasputin | `^rasputin\|kalinka\|katyusha\|cossack` | — | kazachok | — | — | — | — |
+| Lord of the Dance | `riverdance\|lord of the dance\|whiskey in the jar\|i'?m shipping up to boston` | — | riverdance | — | — | — | — |
+| Mundian To Bach Ke | `mundian to bach\|tunak tunak\|jind mahi` | — | bhangra | — | — | — | — |
+| Cha Cha Slide | `cha cha slide` | — | line-dance | — | — | `to the left` → left<br>`to the right` → right<br>`take it back` → back<br>`one hop` → hop<br>`right foot` → stomp-right<br>`left foot` → stomp-left<br>`criss.?cross` → criss-cross<br>`how low` → low<br>`clap your hands` → clap<br>`reverse` → reverse<br>`hands on your knees` → knees<br>`cha cha` → cha-cha | — |
+| Cupid Shuffle | `cupid shuffle` | — | line-dance | — | — | `to the right` → right<br>`to the left` → left<br>`kick` → stomp-right<br>`walk it` → reverse | — |
+| Cotton Eye Joe | `cotton eye joe` | — | hoedown | — | — | — | — |
+| Line dances | `achy breaky\|electric slide\|boot scootin\|copperhead road` | — | line-dance | — | — | — | — |
+| Old Town Road | `old town road` | — | line-dance | two-step ×4 | — | — | — |
+| Party Rock | `party rock anthem\|everyday i'?m shufflin` | — | shuffle | — | — | — | — |
+| Sandstorm | `^sandstorm\|turn down for what\|^pump it$\|^levels$` | — | fist-pump | — | — | — | — |
+| Jump Around | `jump around\|^jump$\|^kernkraft\|^insomnia$` | — | hype | — | — | — | — |
+| Mo Bamba | `mo bamba\|sicko mode\|goosebumps\|highest in the room\|^fein$` | — | pogo | — | — | — | — |
+| Mr. Brightside | `mr\.? brightside\|basket case\|all the small things\|american idiot` | — | pogo | air-drums ×3 | — | — | — |
+| We Will Rock You | `we will rock you` | — | clap | headbang ×3 | — | — | — |
+| Hey Jude | `hey jude\|sweet caroline\|don'?t look back in anger\|wonderwall live` | — | arm-wave | sway ×5 | — | — | — |
+| Disco classics | `stayin'? alive\|dancing queen\|i will survive\|le freak\|september\|boogie wonderland\|got to be real\|funkytown\|ymca` | — | disco | — | — | — | — |
+| Uptown Funk | `uptown funk\|24k magic\|treasure\|happy$\|^yeah!?$\|superstition` | — | two-step | moonwalk ×3 | — | — | — |
+| Ice Ice Baby | `ice ice baby\|u can'?t touch this\|bust a move\|2 legit` | — | running-man | — | — | — | — |
+| Waka Waka | `waka waka\|mas que nada\|hips don'?t lie\|magalenha\|aquarela` | — | samba | — | — | — | — |
+| Despacito | `despacito\|obsesi[oó]n\|propuesta indecente\|bailando` | — | bachata | — | — | — | — |
+| Air drums | `^africa$\|^one$` | — | air-drums | — | — | — | — |
+| Drum solos | `in the air tonight\|moby dick\|^toad$\|wipe ?out\|rosanna\|^yyz$\|tom sawyer\|sing,? sing,? sing\|hot for teacher\|^the mule$\|^walk this way$\|^rat salad$\|^aja$` | — | air-drums | — | instrumental → drum-solo, outro → drum-solo, intro → drum-solo | — | — |
+| Take On Me | `take on me\|^footloose\|don'?t stop me now\|walking on sunshine\|livin'? la vida loca` | — | sprinkler | disco ×3 | — | — | — |
+| Lose Yourself | `lose yourself\|still d\.?r\.?e\|in da club\|hypnotize\|juicy\|nuthin'? but a .g. thang` | — | head-bop | — | — | — | — |
+| Breakbeat | `it'?s like that\|apache\|the mexican\|planet rock\|jump on it` | — | breakdance | — | — | — | — |
+| Finger hearts | `dynamite\|butter\|ddu-du\|how you like that\|pink venom\|fancy\|super shy\|ditto\|hype boy` | — | hand-heart | — | — | — | — |
+| Thunderous DJ | `^animals$\|^titanium$\|^wake me up$\|^clarity$\|^strobe$\|^one more time$` | — | dj-scratch | — | — | — | — |
+| Wayne's World | `bohemian rhapsody` | — | — | headbang ×7 | — | — | — |
+| Teen Spirit | `smells like teen spirit` | — | — | headbang ×6, pogo ×3 | — | — | skate ×4 |
+| Eye of the Tiger | `eye of the tiger\|gonna fly now\|lose control\|till i collapse` | — | — | hype ×8 | — | — | skip ×3 |
+| Tony Hawk mode | `^superman$` | `goldfinger` | — | skate ×10 | — | — | skate ×10, skip ×0, bars ×0 |
+| Tony Hawk mode | `^guerrilla radio$\|^police truck$\|^when worlds collide$\|^no cigar$` | — | — | skate ×10 | — | — | skate ×10, skip ×0, bars ×0 |
+| Capoeira | `parana[uê]\|capoeira\|berimbau` | — | capoeira | — | — | — | — |
+| Campfire classics | `^wonderwall\|^hallelujah\|^blackbird\|wish you were here\|tears in heaven\|more than words\|^fast car\|^the a team\|^skinny love\|^creep \(acoustic\|^banana pancakes\|^better together\|^upside down$\|^sitting,? waiting,? wishing\|^riptide\|^ho hey\|^i will wait\|^budapest\|^let her go` | — | acoustic-guitar | — | — | — | — |
+| Guitar heroes | `sweet child o'? ?mine\|johnny b\.? goode\|smoke on the water\|thunderstruck\|back in black\|enter sandman\|highway to hell\|crazy train\|paranoid\|eruption\|seven nation army\|free bird\|layla\|purple haze\|master of puppets\|through the fire and flames\|cliffs of dover\|sultans of swing` | — | electric-guitar | — | — | — | — |
+| Michael Jackson | — | `michael jackson\|jackson 5` | — | moonwalk ×8, criminal-lean ×2, robot ×1 | — | — | — |
+| Beyoncé | — | `beyonc[eé]\|destiny'?s child` | — | single-ladies ×6, vogue ×2 | — | — | — |
+| Madonna | — | `madonna` | — | vogue ×7 | — | — | — |
+| Lady Gaga | — | `lady gaga` | — | vogue ×4, hand-heart ×2 | — | — | — |
+| Robots | — | `daft punk\|kraftwerk\|justice\b` | — | robot ×7, dj-scratch ×2 | — | — | — |
+| PSY | — | `^psy$` | — | gangnam ×7 | — | — | — |
+| K-pop idols | — | `\bbts\b\|blackpink\|twice\|newjeans\|stray kids\|seventeen\|le sserafim\|aespa\|itzy\|exo\b\|big ?bang\|red velvet\|ive\b` | — | hand-heart ×6, arm-wave ×3 | — | — | — |
+| Travis Scott | — | `travis scott` | — | pogo ×7 | — | — | — |
+| Bruno Mars | — | `bruno mars\|silk sonic` | — | two-step ×6, moonwalk ×3 | — | — | — |
+| Jack Johnson | — | `jack johnson` | — | acoustic-guitar ×9, sway ×3 | — | — | skate ×2 |
+| Elvis | — | `elvis presley` | — | twist ×6, electric-guitar ×3 | — | — | — |
+| Boney M | — | `boney m` | — | kazachok ×5, disco ×5 | — | — | — |
+| ABBA and the Bee Gees | — | `^abba$\|bee gees\|donna summer\|chic\b\|earth,? wind` | — | disco ×8, vogue ×2 | — | — | — |
+| MC Hammer | — | `mc hammer\|vanilla ice` | — | running-man ×7 | — | — | — |
+| Eminem | — | `eminem` | — | head-bop ×7 | — | — | — |
+| Village People | — | `village people` | ymca | — | — | — | — |
+| Shakira | — | `shakira` | — | samba ×3, bachata ×3, salsa ×3 | — | — | — |
+| Bad Bunny | — | `bad bunny` | — | bachata ×3, two-step ×3, hand-heart ×1 | — | — | — |
+| Ed Sheeran | — | `ed sheeran` | — | acoustic-guitar ×6, two-step ×2 | — | — | — |
+| Queen | — | `^queen$` | — | electric-guitar ×4, air-guitar ×3, clap ×3 | — | — | — |
+| AC/DC | — | `ac\/?dc` | — | electric-guitar ×8, headbang ×4 | — | — | — |
+| Skrillex | — | `skrillex\|deadmau5\|calvin harris\|avicii\|david guetta\|martin garrix\|fred again\|swedish house mafia` | — | dj-scratch ×6, fist-pump ×4, shuffle ×3 | — | — | — |
+| Tony Hawk soundtrack | — | `goldfinger\|rage against the machine\|the dead kennedys\|suicidal tendencies\|millencolin\|bad religion` | — | skate ×6 | — | — | skate ×6 |
 
 ## Lyric weather
 

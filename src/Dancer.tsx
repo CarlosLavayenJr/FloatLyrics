@@ -7,11 +7,16 @@ import {
   actionSeconds,
   applyMood,
   getActionPose,
+  getCallPose,
   getGesturePose,
+  getLineDensity,
   getLineMood,
+  getRapHandsPose,
+  rapDensity,
   getRestingPose,
   pickGesture,
   type ActionName,
+  type CallName,
   type GestureName
 } from "./figureLayers";
 import { startListening, type Listening } from "./lib/capture";
@@ -67,7 +72,10 @@ const svgNamespace = "http://www.w3.org/2000/svg";
 const activityMoves = ["skate", "shadow-boxing", "basketball", "football", "keepy-uppy"];
 const clickActions: ActionName[] = ["high-five", "kickflip", "jump"];
 
+type FigurePaths = { group: SVGGElement; shadow: SVGPathElement; thin: SVGPathElement; cover: SVGPathElement; thick: SVGPathElement };
+
 type StickFigure = {
+  partner?: FigurePaths;
   props: SVGPathElement;
   group: SVGGElement;
   shadow: SVGPathElement;
@@ -302,6 +310,14 @@ export default function Dancer({
     let lastWaveAt = 0;
     let lastYawnAt = performance.now();
     let drumsHeavySince: number | null = null;
+    // Phrases start where song sections (or lyric cues) start; a short crossfade covers the shift.
+    let anchor = 0;
+    let previousAnchor = 0;
+    let anchorChangedAt = -Infinity;
+    let cue: { name: string; startBeat: number } | null = null;
+    let call: { name: CallName; start: number } | null = null;
+    let rap: { start: number; seconds: number } | null = null;
+    let lastRawBeat = 0;
     let figureBox = { x: 0, top: 0, width: 0, height: 0 };
 
     function startAction(name: ActionName, now = performance.now()) {
@@ -339,8 +355,20 @@ export default function Dancer({
       cover.classList.add("stick-cover");
       thick.classList.add("stick-thick");
       group.append(shadow, thin, cover, thick);
+      // A duet partner, drawn behind him and only while they're on.
+      const partnerGroup = document.createElementNS(svgNamespace, "g");
+      const partnerParts = ["stick-shadow", "", "stick-cover", "stick-thick"].map((name) => {
+        const path = document.createElementNS(svgNamespace, "path");
+        if (name) path.classList.add(name);
+        partnerGroup.appendChild(path);
+        return path;
+      });
+      svg.appendChild(partnerGroup);
       svg.appendChild(group);
-      figure = { props, group, shadow, thin, cover, thick };
+      figure = {
+        props, group, shadow, thin, cover, thick,
+        partner: { group: partnerGroup, shadow: partnerParts[0], thin: partnerParts[1], cover: partnerParts[2], thick: partnerParts[3] }
+      };
     }
 
     function getProgressMs(deltaMs: number) {
@@ -481,6 +509,71 @@ export default function Dancer({
       motion = { x, top, bottom: floorY, vx: velocityX };
     }
 
+    // The dance pose, blended from the old phrase grid for a moment after the grid shifts.
+    function crossfadedDance(
+      seed: string,
+      beat: number,
+      bpm: number,
+      travel: Parameters<typeof getDancePose>[4],
+      danceProfile: DanceProfile,
+      room: 1 | -1,
+      section: SectionKind | undefined,
+      forced: string | undefined
+    ) {
+      const dance = getDancePose(seed, beat, bpm, false, travel, danceProfile, room, section, forced);
+      const since = lastRawBeat - anchorChangedAt;
+      if (since >= 0.6 || travel) return dance;
+      const before = getDancePose(seed, beat + (anchor - previousAnchor), bpm, false, undefined, danceProfile, room, section);
+      return blendPoses(before, dance, smoothStep(since / 0.6));
+    }
+
+    // Duets: the featured artist's stand-in comes on for the second verse, then heads off.
+    function drawPartner(
+      seed: string,
+      beat: number,
+      bpm: number,
+      danceProfile: DanceProfile,
+      section: SectionKind | undefined,
+      isSide: boolean,
+      sideX: (at: -1 | 1) => number,
+      x: number,
+      scale: number,
+      room: 1 | -1,
+      now: number,
+      isIdle: boolean
+    ) {
+      const partner = figure?.partner;
+      if (!partner) return;
+      const { playback: current, sections: songSections } = live.current;
+      const clear = () => {
+        partner.thin.setAttribute("d", "");
+        partner.thick.setAttribute("d", "");
+        partner.cover.setAttribute("d", "");
+        partner.shadow.setAttribute("d", "");
+      };
+      const isDuet = Boolean(current && /,|&| feat\.?\s| ft\.?\s| with /i.test(current.artist));
+      const verses = songSections.filter((part) => part.kind === "verse" && part.endMs - part.startMs > 8000);
+      const window = verses[1];
+      const progress = smoothedProgress;
+      if (!isDuet || !window || isIdle || progress < window.startMs || progress > window.endMs) return clear();
+
+      const entering = smoothStep((progress - window.startMs) / 1200);
+      const leaving = 1 - smoothStep((progress - (window.endMs - 1200)) / 1200);
+      const presence = Math.min(entering, leaving);
+      const spot = isSide ? sideX(x < width / 2 ? 1 : -1) : x + 95 * scale * room;
+      const offstage = spot < width / 2 ? -40 : width + 40;
+      const partnerX = offstage + (spot - offstage) * presence;
+      const hop = Math.sin(Math.PI * presence) * (presence < 1 ? 12 : 0);
+      const pose = scaleMotion(getDancePose(`${seed}:partner`, beat, bpm, false, undefined, danceProfile, (room === 1 ? -1 : 1) as 1 | -1, section), energy);
+      const drawing = getStickDrawing({ ...pose, airY: pose.airY + hop }, 1, 0);
+      partner.shadow.setAttribute("d", drawing.shadow);
+      partner.thin.setAttribute("d", drawing.thin);
+      partner.cover.setAttribute("d", drawing.cover);
+      partner.thick.setAttribute("d", drawing.thick);
+      partner.group.setAttribute("transform", `translate(${(partnerX + pose.shiftX * scale).toFixed(1)} ${floorY.toFixed(1)}) scale(${(scale * 0.94).toFixed(3)})`);
+      partner.group.style.opacity = String(layerOpacity * 0.85);
+    }
+
     function renderStick(
       now: number,
       beat: number,
@@ -558,10 +651,23 @@ export default function Dancer({
           }
         : isIdle
         ? getRestingPose(pausedSeconds, now / 1000)
-        : scaleMotion(getDancePose(seed, beat, bpm, false, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
+        : scaleMotion(crossfadedDance(seed, beat, bpm, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
 
       // Acting out the lyrics: mood always, gestures when the arms are free.
-      if (current.gestures && !isIdle && !danceProfile.signature) {
+      // Called steps ("to the left", "criss cross") take over the whole body for their line.
+      if (call && !isIdle) {
+        const called = getCallPose(call.name, (now - call.start) / 1000, beat, target);
+        if (called) target = called;
+        else call = null;
+      }
+      // Rap verses: chopping, pointing hands while the dense line is delivered.
+      if (rap && !isIdle) {
+        const seconds = (now - rap.start) / 1000;
+        const busy = handsBusy(target);
+        if (seconds > rap.seconds) rap = null;
+        else if (!busy.left && !busy.right && target.boardShow < 0.5 && !travel) target = getRapHandsPose(target, beat, seconds, rap.seconds);
+      }
+      if (current.gestures && !isIdle && !danceProfile.signature && !rap) {
         target = applyMood(target, mood);
         const armsBusy = travel || target.guitarShow > 0.5 || target.boardShow > 0.5 || target.ballShow > 0.5 || target.drumsShow > 0.5 || target.leftGrip > 0.5;
         if (gesture && !armsBusy) {
@@ -640,6 +746,8 @@ export default function Dancer({
       sparks = pose.grind > 0.5
         ? { x: originX + pose.boardX * scale, y: floorY - (pose.boardLift - 4) * scale }
         : null;
+
+      drawPartner(seed, beat, bpm, danceProfile, section, isSide, sideX, x, scale, room, now, isIdle);
 
       // Keep the grab handle over him.
       figureBox = { x: originX - 30 * scale, top: floorY - lift - 128 * scale, width: 60 * scale, height: 128 * scale };
@@ -744,8 +852,9 @@ export default function Dancer({
           Object.values(profile.sections).flat().includes("drum-solo") ||
           !/^(Electronic|Hip-hop|K-pop|Latin|Reggae|Afrobeats)/.test(profile.label));
         if (drumsHeavySince !== null && now - drumsHeavySince > 1500 && !singing && kitSuitsStyle) {
-          const phrase = Math.floor(beat / phraseBeats);
-          const intoPhrase = beat - phrase * phraseBeats;
+          const anchored = beat - anchor;
+          const phrase = Math.floor(anchored / phraseBeats);
+          const intoPhrase = anchored - phrase * phraseBeats;
           const start = intoPhrase < 1 ? phrase : phrase + 1;
           if (!forcedMove || forcedMove.phrase < start) forcedMove = { name: "drum-solo", phrase: start };
         }
@@ -769,6 +878,14 @@ export default function Dancer({
       if (line && line.index !== lastLineIndex) {
         lastLineIndex = line.index;
         lineStartedAt = now;
+        // Easter egg cues: a dance that starts on this beat, or a called step.
+        const matchedCue = live.current.profile.cues.find((candidate) => candidate.words.test(line.text));
+        if (matchedCue?.move && isDancing) cue = { name: matchedCue.move, startBeat: Math.round(beat) };
+        if (matchedCue?.call && isDancing) call = { name: matchedCue.call, start: now };
+        // Dense lines are rap: chopping, pointing hands for as long as the line lasts.
+        if (!live.current.profile.signature && line.durationMs >= 1000 && getLineDensity(line.text, line.durationMs) >= rapDensity) {
+          rap = { start: now, seconds: Math.min(6, line.durationMs / 1000) };
+        }
         moodTarget = getLineMood(line.text);
         const wanted = pickGesture(line.text);
         if (wanted && now - lastGestureAt > gestureCooldownMs / chaos) {
@@ -785,12 +902,35 @@ export default function Dancer({
         boilNoise.current.setAttribute("seed", String(boilSeed + 1));
       }
 
+      // Phrases start where the current lyric cue or song section starts, so a chorus dance
+      // begins exactly as the chorus does.
+      if (cue && beat >= cue.startBeat + phraseBeats) cue = null;
+      let wantedAnchor = 0;
+      if (cue) {
+        wantedAnchor = ((cue.startBeat % phraseBeats) + phraseBeats) % phraseBeats;
+        forcedMove = { name: cue.name, phrase: Math.floor((cue.startBeat - wantedAnchor) / phraseBeats) };
+      } else if (isDancing && progressMs !== null && live.current.sections.length > 0) {
+        const part = live.current.sections.find((candidate) => progressMs >= candidate.startMs && progressMs < candidate.endMs);
+        if (part) {
+          const startBeat = Math.round(getBeatPosition(currentGrid, part.startMs) + phaseCorrection);
+          wantedAnchor = ((startBeat % phraseBeats) + phraseBeats) % phraseBeats;
+        }
+      }
+      // Never shift the grid mid-trip, or he'd jump to the other side.
+      if (wantedAnchor !== anchor && !trip) {
+        previousAnchor = anchor;
+        anchor = wantedAnchor;
+        anchorChangedAt = beat;
+      }
+      lastRawBeat = beat;
+      const danceBeat = beat - anchor;
+
       // The section a phrase belongs to is read a beat and a half in, so a solo that starts
       // just after the phrase boundary still claims it.
       const msPerBeat = 60000 / currentGrid.bpm;
       const phraseStartMs = progressMs === null
         ? null
-        : progressMs - (beat - Math.floor(beat / phraseBeats) * phraseBeats) * msPerBeat;
+        : progressMs - (danceBeat - Math.floor(danceBeat / phraseBeats) * phraseBeats) * msPerBeat;
       const section = phraseStartMs === null || live.current.sections.length === 0
         ? undefined
         : getSectionAt(live.current.sections, phraseStartMs + msPerBeat * 1.5);
@@ -839,7 +979,7 @@ export default function Dancer({
       const down = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
       const sway = Math.cos(Math.PI * beat);
       if (kind === "mono") renderMono(beat, down, sway, deltaMs);
-      else renderStick(now, beat, currentGrid.bpm, seed, !isDancing, deltaMs, section, danceEnergy);
+      else renderStick(now, danceBeat, currentGrid.bpm, seed, !isDancing, deltaMs, section, danceEnergy);
     }
 
     // ---- Poking, dragging, hovering, and keys ----

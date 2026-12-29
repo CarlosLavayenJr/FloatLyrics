@@ -73,3 +73,19 @@ test("easter eggs come first", async () => {
   const stairway = getDanceProfile({ title: "Stairway to Heaven", artist: "Led Zeppelin", genres: ["Rock"] });
   assert.equal(stairway.sections.intro, "acoustic-guitar");
 });
+
+test("lyric cues point at real moves and called steps", () => {
+  const calls = ["left", "right", "back", "hop", "stomp-right", "stomp-left", "cha-cha", "criss-cross", "low", "clap", "reverse", "knees", "lasso"];
+  for (const egg of easterEggs) {
+    for (const cue of egg.cues ?? []) {
+      if (cue.move) assert.ok(danceMoveNames.includes(cue.move), `${egg.name}: unknown move ${cue.move}`);
+      if (cue.call) assert.ok(calls.includes(cue.call), `${egg.name}: unknown call ${cue.call}`);
+    }
+  }
+  const slide = getDanceProfile({ title: "Cha Cha Slide", artist: "DJ Casper", genres: ["Dance"] });
+  const callFor = (line) => slide.cues.find((cue) => cue.words.test(line))?.call;
+  assert.equal(callFor("Slide to the left"), "left");
+  assert.equal(callFor("Take it back now y'all"), "back");
+  assert.equal(callFor("Cha cha real smooth"), "cha-cha");
+  assert.equal(callFor("Criss cross"), "criss-cross");
+});

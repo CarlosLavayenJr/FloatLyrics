@@ -275,24 +275,97 @@ export const moves: Move[] = [
     name: "macarena",
     weight: 1,
     slowOk: true,
-    pose: ({ beat, phraseBeat, down }) => {
-      // Each beat moves one arm: out, palm up, opposite shoulder, behind the head.
-      const armStages: Array<[number, number]> = [[0.25, 0.3], [1.6, 0], [1.6, 0.3], [0.7, 3.2], [2.3, 2]];
-      const step = Math.floor(phraseBeat);
-      const stageFor = (side: 0 | 1, atStep: number) =>
-        armStages[Math.min(armStages.length - 1, Math.max(0, Math.floor((atStep - side) / 2) + 1))];
-      const into = smoothStep((phraseBeat - step) / 0.2);
-      const right = [0, 1].map((index) => lerp(stageFor(0, step - 1)[index], stageFor(0, step)[index], into));
-      const left = [0, 1].map((index) => lerp(stageFor(1, step - 1)[index], stageFor(1, step)[index], into));
-      return {
-        ...restPose,
-        hipX: step >= 6 ? Math.sin(Math.PI * beat) * 7 : 0,
-        hipDrop: down * 4,
-        leftArm: left[0],
-        leftElbow: left[1],
-        rightArm: right[0],
-        rightElbow: right[1]
+    pose: ({ beat, phrase, phraseBeat, down }) => {
+      // The real 16 counts over two phrases: arms out, palms up, opposite shoulders, behind the
+      // head, opposite hips, back pockets, three hip circles, then a jump with a quarter turn.
+      const count = (((phrase % 2) + 2) % 2) * 8 + phraseBeat;
+      const step = Math.floor(count);
+      const into = smoothStep((count - step) / 0.25);
+      type Spot = { x: number; y: number; z: number } | "out" | "up" | "rest";
+      const right: Spot[] = ["out", "out", "up", "up", { x: -5, y: 84, z: 6 }, { x: -5, y: 84, z: 6 }, { x: 3, y: 104, z: -6 }, { x: 3, y: 104, z: -6 },
+        { x: -6, y: 53, z: 9 }, { x: -6, y: 53, z: 9 }, { x: 7, y: 48, z: -6 }, { x: 7, y: 48, z: -6 }, { x: 7, y: 48, z: -6 }, { x: 7, y: 48, z: -6 }, { x: 7, y: 48, z: -6 }, { x: 7, y: 48, z: -6 }];
+      const left: Spot[] = ["rest", "out", "out", "up", "up", { x: 5, y: 84, z: 6 }, { x: 5, y: 84, z: 6 }, { x: -3, y: 104, z: -6 },
+        { x: -3, y: 104, z: -6 }, { x: 6, y: 53, z: 9 }, { x: 6, y: 53, z: 9 }, { x: -7, y: 48, z: -6 }, { x: -7, y: 48, z: -6 }, { x: -7, y: 48, z: -6 }, { x: -7, y: 48, z: -6 }, { x: -7, y: 48, z: -6 }];
+      // Arm held straight out in front, palm down ("out") or turned up ("up").
+      const reach = (spot: Spot | undefined, side: -1 | 1): Pose => {
+        const pose = { ...restPose };
+        if (!spot || spot === "rest") return pose;
+        if (spot === "out" || spot === "up") {
+          return side < 0
+            ? { ...pose, leftArm: 0.25, leftSwing: 1.45, leftElbow: 0, leftForeSwing: spot === "up" ? 0.12 : 0 }
+            : { ...pose, rightArm: 0.25, rightSwing: 1.45, rightElbow: 0, rightForeSwing: spot === "up" ? 0.12 : 0 };
+        }
+        return side < 0
+          ? { ...pose, leftGripX: spot.x, leftGripY: spot.y, leftGripZ: spot.z, leftGrip: 1 }
+          : { ...pose, rightGripX: spot.x, rightGripY: spot.y, rightGripZ: spot.z, rightGrip: 1 };
       };
+      const arms = (index: number) => {
+        const r = reach(right[Math.max(0, index)], 1);
+        const l = reach(left[Math.max(0, index)], -1);
+        return {
+          ...r,
+          leftArm: l.leftArm, leftSwing: l.leftSwing, leftElbow: l.leftElbow, leftForeSwing: l.leftForeSwing,
+          leftGripX: l.leftGripX, leftGripY: l.leftGripY, leftGripZ: l.leftGripZ, leftGrip: l.leftGrip
+        };
+      };
+      const pose = blendPoses(arms(step - 1), arms(step), into);
+      const circling = step >= 12 && step < 15;
+      const jump = step === 15 ? Math.sin(Math.PI * (count - 15)) : 0;
+      return {
+        ...pose,
+        // Turned enough that arms held out in front read instead of pointing at the camera.
+        yaw: 0.7 + (step === 15 ? (Math.PI / 2) * smoothStep(count - 15) : 0),
+        hipX: circling ? Math.sin(2 * Math.PI * count) * 7 : 0,
+        lean: circling ? Math.cos(2 * Math.PI * count) * 0.08 : 0,
+        hipDrop: down * 3 + (circling ? 3 : 0),
+        airY: jump * 14,
+        leftFootLift: jump * 4,
+        rightFootLift: jump * 4
+      };
+    }
+  },
+  {
+    name: "hoedown",
+    weight: 0,
+    slowOk: false,
+    pose: ({ beat, phraseBeat: t, down }) => {
+      // Cotton Eye Joe: heel, toe, kick, stomp with thumbs in the belt, then a do-si-do turn.
+      if (t >= 6) {
+        const spin = smoothStep((t - 6) / 1.6);
+        return {
+          ...restPose,
+          yaw: spin < 1 ? 2 * Math.PI * spin : 0,
+          hipDrop: 4 + down * 3,
+          leftGripX: 4, leftGripY: 86, leftGripZ: 8, leftGrip: 1,
+          rightGripX: -4, rightGripY: 86, rightGripZ: 8, rightGrip: 1,
+          leftFootLift: Math.max(0, Math.sin(2 * Math.PI * beat)) * 5,
+          rightFootLift: Math.max(0, -Math.sin(2 * Math.PI * beat)) * 5
+        };
+      }
+      const count = Math.floor(t) % 4;
+      const within = t - Math.floor(t);
+      const kickLeg = Math.floor(t / 4) % 2 === 0 ? "right" : "left";
+      const foot = { z: 0, lift: 0 };
+      if (count === 0) foot.z = 10 * smoothStep(within / 0.3);
+      if (count === 1) foot.z = -8 * smoothStep(within / 0.3);
+      if (count === 2) { foot.z = 12; foot.lift = 16 * Math.sin(Math.PI * Math.min(1, within / 0.6)); }
+      if (count === 3) foot.lift = 6 * (1 - smoothStep(within / 0.2));
+      const pose: Pose = {
+        ...restPose,
+        yaw: 0.3,
+        hipDrop: 5 + down * 3,
+        pitch: 0.06,
+        headNod: down * 0.4,
+        leftArm: 0.7,
+        leftElbow: -1.2,
+        rightArm: 0.7,
+        rightElbow: -1.2,
+        rightFootZ: kickLeg === "right" ? foot.z : 0,
+        rightFootLift: kickLeg === "right" ? foot.lift : 0,
+        leftFootZ: kickLeg === "left" ? foot.z : 0,
+        leftFootLift: kickLeg === "left" ? foot.lift : 0
+      };
+      return pose;
     }
   },
   {
@@ -1934,7 +2007,7 @@ export const moves: Move[] = [
 
 export const danceMoveNames = moves.map((move) => move.name);
 
-export const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none" }, scene: "none" };
+export const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none" }, scene: "none", cues: [] };
 export const poolCache = new Map<string, Move[]>();
 
 // The genre style or easter egg decides how often each move comes up (danceStyles.ts).

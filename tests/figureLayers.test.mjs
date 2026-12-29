@@ -68,3 +68,28 @@ test("every scene draws", () => {
     }
   }
 });
+
+test("called steps and rap hands play out cleanly", async () => {
+  const { getCallPose, callSeconds, getRapHandsPose, getLineDensity, rapDensity } = await import("../.test-build/figureLayers.js");
+  const base = getMovePose("bounce", 0.4);
+  for (const call of ["left", "right", "back", "hop", "stomp-right", "stomp-left", "cha-cha", "criss-cross", "low", "clap", "reverse", "knees", "lasso"]) {
+    for (let seconds = 0; seconds < callSeconds; seconds += 0.05) {
+      assertFinite(getStickDrawing(getCallPose(call, seconds, seconds * 2, base), 1, 0).thin, `${call} @ ${seconds}`);
+    }
+    assert.equal(getCallPose(call, callSeconds + 0.1, 0, base), null);
+  }
+  for (let seconds = 0; seconds < 2; seconds += 0.05) {
+    assertFinite(getStickDrawing(getRapHandsPose(base, seconds * 2, seconds, 2), 1, 0).thin, `rap @ ${seconds}`);
+  }
+  assert.ok(getLineDensity("I'm beginning to feel like a Rap God, Rap God, all my people from the front", 3000) > rapDensity);
+  assert.ok(getLineDensity("Hello from the other side", 4000) < rapDensity);
+});
+
+test("the Macarena runs all sixteen counts and the hoedown draws", () => {
+  for (let beat = 0; beat < 16; beat += 0.1) {
+    assertFinite(getStickDrawing(getMovePose("macarena", beat), 1, 0).thin, `macarena @ ${beat}`);
+    assertFinite(getStickDrawing(getMovePose("hoedown", beat), 1, 0).thin, `hoedown @ ${beat}`);
+  }
+  assert.ok(getMovePose("macarena", 15.5).airY > 8, "the jump on count 16");
+  assert.equal(getMovePose("macarena", 9.5).rightGrip, 1, "hands on the hips");
+});

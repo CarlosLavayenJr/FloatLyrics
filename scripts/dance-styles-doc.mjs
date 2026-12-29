@@ -52,10 +52,10 @@ const lines = [
   "",
   "## Easter eggs",
   "",
-  "| Name | Title | Artist | Signature move | Extra moves | Song sections | Travel |",
-  "| --- | --- | --- | --- | --- | --- | --- |",
+  "| Name | Title | Artist | Signature move | Extra moves | Song sections | Lyric cues | Travel |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- |",
   ...easterEggs.map((egg) =>
-    `| ${egg.name} | ${pattern(egg.title)} | ${pattern(egg.artist)} | ${egg.signature ?? "—"} | ${moves(egg.moves) || "—"} | ${sections(egg.sections)} | ${travel(egg.travel)} |`
+    `| ${egg.name} | ${pattern(egg.title)} | ${pattern(egg.artist)} | ${egg.signature ?? "—"} | ${moves(egg.moves) || "—"} | ${sections(egg.sections)} | ${(egg.cues ?? []).map((cue) => `${pattern(cue.words)} → ${cue.move ?? cue.call}`).join("<br>") || "—"} | ${travel(egg.travel)} |`
   ),
   "",
   "## Lyric weather",
