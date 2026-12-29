@@ -26,6 +26,8 @@ const travel = (weights = {}) =>
   Object.entries(weights).map(([mode, weight]) => `${mode} ×${weight}`).join(", ") || "—";
 const sections = (map = {}) =>
   Object.entries(map).map(([part, move]) => `${part} → ${move}`).join(", ") || "—";
+const outfit = (value) =>
+  value ? [value.hat && value.hat !== "none" ? value.hat : "", value.glasses ? "sunglasses" : ""].filter(Boolean).join(" + ") || "—" : "—";
 const pattern = (regex) => (regex ? `\`${regex.source.replace(/\|/g, "\\|")}\`` : "—");
 
 const lines = [
@@ -42,10 +44,10 @@ const lines = [
   "",
   "## Genre styles",
   "",
-  "| Style | Genres | Artist / title hints | Moves | Song sections | Travel |",
-  "| --- | --- | --- | --- | --- | --- |",
+  "| Style | Genres | Artist / title hints | Moves | Song sections | Outfit | Scene | Travel |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- |",
   ...genreStyles.map((style) =>
-    `| ${style.name} | ${pattern(style.genres)} | ${[style.artists, style.titles].filter(Boolean).map(pattern).join("<br>") || "—"} | ${moves(style.moves)} | ${sections(style.sections)} | ${travel(style.travel)} |`
+    `| ${style.name} | ${pattern(style.genres)} | ${[style.artists, style.titles].filter(Boolean).map(pattern).join("<br>") || "—"} | ${moves(style.moves)} | ${sections(style.sections)} | ${outfit(style.outfit)} | ${style.scene ?? "—"} | ${travel(style.travel)} |`
   ),
   "",
   "## Easter eggs",

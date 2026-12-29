@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   Blend,
+  Settings2,
   GripHorizontal,
   LogIn,
   Minus,
@@ -44,6 +45,9 @@ import { buildBeatGrid } from "./lib/beat";
 import { getSongSections } from "./lib/sections";
 import Dancer, { hasMonoArt, type BuddyKind } from "./Dancer";
 import { getDanceProfile } from "./danceStyles";
+import BuddySettingsPanel from "./BuddySettingsPanel";
+import { recordOverlayClip } from "./lib/capture";
+import { buddySettingsStorageKey, getStoredBuddySettings, type BuddySettings } from "./buddySettings";
 import { romanizeLyrics } from "./lib/romanize";
 import {
   defaultTheme,
@@ -226,6 +230,13 @@ function App() {
   const [showTitle, setShowTitle] = useState(true);
   const [showTimer, setShowTimer] = useState(true);
   const [showThemePicker, setShowThemePicker] = useState(false);
+  const [showBuddySettings, setShowBuddySettings] = useState(false);
+  const [buddySettings, setBuddySettings] = useState<BuddySettings>(getStoredBuddySettings);
+  const [buddyStats, setBuddyStats] = useState<Array<{ label: string; value: string }>>([]);
+  const [listenStatus, setListenStatus] = useState("Off");
+  const [weatherStatus, setWeatherStatus] = useState("Off");
+  const [isRecordingClip, setIsRecordingClip] = useState(false);
+  const buddySettingsPanel = useRef<HTMLDivElement | null>(null);
   const [fontScale, setFontScale] = useState(getStoredFontScale);
   const [theme, setTheme] = useState<ThemeSettings>(getStoredTheme);
   const [buddy, setBuddy] = useState<BuddyKind>(getStoredBuddy);
@@ -385,6 +396,50 @@ function App() {
       // Theme persistence should not block live customization.
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(buddySettingsStorageKey, JSON.stringify(buddySettings));
+    } catch {
+      // Settings still apply for this session.
+    }
+  }, [buddySettings]);
+
+  useEffect(() => {
+    if (!showBuddySettings) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!buddySettingsPanel.current?.contains(event.target as Node)) setShowBuddySettings(false);
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setShowBuddySettings(false);
+    }
+
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showBuddySettings]);
+
+  async function handleSnapshot() {
+    setShowBuddySettings(false);
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
+    await window.floatLyrics?.saveSnapshot?.();
+  }
+
+  async function handleRecordClip() {
+    if (isRecordingClip) return;
+    setShowBuddySettings(false);
+    setIsRecordingClip(true);
+    try {
+      await recordOverlayClip(10000);
+    } finally {
+      setIsRecordingClip(false);
+    }
+  }
 
   useEffect(() => {
     if (!showThemePicker) return;
@@ -943,6 +998,17 @@ function App() {
           syncAdjustmentMs={lyricSyncAdjustmentMs}
           profile={danceProfile}
           sections={songSections}
+          settings={buddySettings}
+          onStats={setBuddyStats}
+          onListenStatus={setListenStatus}
+          onWeatherStatus={setWeatherStatus}
+          lyricLine={hasSyncedLyrics && lyrics[currentLine]
+            ? {
+                index: currentLine,
+                text: lyrics[currentLine].text,
+                durationMs: (lyrics[currentLine + 1]?.timeMs ?? lyrics[currentLine].timeMs + 4000) - lyrics[currentLine].timeMs
+              }
+            : null}
           lyric={hasSyncedLyrics ? `${lyrics[currentLine]?.text ?? ""} ${lyrics[currentLine + 1]?.text ?? ""}` : ""}
           controlsRef={controlsPanel}
         />
@@ -1311,7 +1377,14 @@ function App() {
                   </div>
                 )}
               </div>
-              <div className="control-group" data-fit-item data-fit-priority="5" role="group" aria-label="Dancing buddy">
+              <div
+                className="control-group buddy-group"
+                data-fit-item
+                data-fit-priority="5"
+                role="group"
+                aria-label="Dancing buddy"
+                ref={buddySettingsPanel}
+              >
                 <span className="control-label">Buddy</span>
                 {buddyOptions.map((option) => (
                   <button
@@ -1324,6 +1397,29 @@ function App() {
                     {option.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className={showBuddySettings ? "active" : ""}
+                  aria-label="Buddy settings"
+                  aria-expanded={showBuddySettings}
+                  title="Buddy settings"
+                  onClick={() => setShowBuddySettings((value) => !value)}
+                >
+                  <Settings2 size={13} />
+                </button>
+                {showBuddySettings && (
+                  <BuddySettingsPanel
+                    settings={buddySettings}
+                    onChange={(changes) => setBuddySettings((current) => ({ ...current, ...changes }))}
+                    onClose={() => setShowBuddySettings(false)}
+                    stats={buddyStats}
+                    listenStatus={listenStatus}
+                    weatherStatus={weatherStatus}
+                    onSnapshot={() => void handleSnapshot()}
+                    onRecordClip={() => void handleRecordClip()}
+                    recording={isRecordingClip}
+                  />
+                )}
               </div>
               <div className="control-group" data-fit-item data-fit-priority="6" role="group" aria-label="Lyric display">
                 <span className="control-label">Lyrics</span>

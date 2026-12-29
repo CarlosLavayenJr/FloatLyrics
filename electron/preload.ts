@@ -15,6 +15,16 @@ contextBridge.exposeInMainWorld("floatLyrics", {
   setSpotifyVolume: (volume: number) => ipcRenderer.invoke("spotify:set-volume", volume),
   getTrackInfo: (query: { title: string; artist: string; durationMs: number }) =>
     ipcRenderer.invoke("music:get-track-info", query),
+  setCaptureMode: (mode: "clip" | "listen") => ipcRenderer.invoke("capture:mode", mode),
+  isOnBattery: () => ipcRenderer.invoke("power:is-on-battery"),
+  onBatteryChange: (callback: (onBattery: boolean) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, onBattery: boolean) => callback(onBattery);
+    ipcRenderer.on("power:on-battery", listener);
+    return () => ipcRenderer.removeListener("power:on-battery", listener);
+  },
+  saveSnapshot: () => ipcRenderer.invoke("overlay:save-snapshot"),
+  saveClip: (data: Uint8Array) => ipcRenderer.invoke("overlay:save-clip", data),
+  getWeather: (city: string) => ipcRenderer.invoke("weather:get", city),
   openSpotifyAuthWindow: (authUrl: string) =>
     ipcRenderer.invoke("spotify:open-auth-window", authUrl),
   onSpotifyCallback: (callback: (callbackUrl: string) => void) => {

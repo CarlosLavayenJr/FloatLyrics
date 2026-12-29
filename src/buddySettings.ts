@@ -1,0 +1,74 @@
+// What the dancing buddy is allowed to do. Saved per machine; everything that needs a system
+// permission or talks to another service starts switched off.
+
+export type BuddySettings = {
+  /** Sports and other random activities between dances. */
+  activities: boolean;
+  /** People and animals walking past. */
+  passersBy: boolean;
+  /** Weather and effects from the words being sung. */
+  lyricWeather: boolean;
+  /** Acting out words in the lyrics (pointing, waving, phone to ear...). */
+  gestures: boolean;
+  /** A little mouth that moves while a line is sung. */
+  mouth: boolean;
+  /** Hats and sunglasses to suit the song. */
+  outfits: boolean;
+  /** Night sky at night, sunrise in the morning. */
+  timeOfDay: boolean;
+  /** A stage, a skatepark, a beach, or a city behind him, and a crowd for the big moments. */
+  scenery: boolean;
+  /** 0 is chill (smaller moves, rarer events), 100 is chaotic. */
+  chaos: number;
+  /** Listen to the system audio for the real beat and loudness (needs Screen Recording access). */
+  listen: boolean;
+  /** Mirror the real weather where you are. */
+  localWeather: boolean;
+  city: string;
+};
+
+export const defaultBuddySettings: BuddySettings = {
+  activities: true,
+  passersBy: true,
+  lyricWeather: true,
+  gestures: true,
+  mouth: true,
+  outfits: true,
+  timeOfDay: true,
+  scenery: true,
+  chaos: 50,
+  listen: false,
+  localWeather: false,
+  city: ""
+};
+
+export const buddySettingsStorageKey = "floatlyrics.buddy-settings.v1";
+
+export function sanitizeBuddySettings(value: unknown): BuddySettings {
+  const settings = { ...defaultBuddySettings };
+  if (!value || typeof value !== "object") return settings;
+  const input = value as Record<string, unknown>;
+  for (const key of Object.keys(defaultBuddySettings) as Array<keyof BuddySettings>) {
+    const candidate = input[key];
+    if (typeof candidate === typeof defaultBuddySettings[key]) {
+      (settings as Record<string, unknown>)[key] = candidate;
+    }
+  }
+  settings.chaos = Math.min(100, Math.max(0, Math.round(settings.chaos)));
+  settings.city = settings.city.slice(0, 80);
+  return settings;
+}
+
+export function getStoredBuddySettings(): BuddySettings {
+  try {
+    const stored = localStorage.getItem(buddySettingsStorageKey);
+    return stored ? sanitizeBuddySettings(JSON.parse(stored)) : { ...defaultBuddySettings };
+  } catch {
+    return { ...defaultBuddySettings };
+  }
+}
+
+/** Chaos as a multiplier around 1: 0.6 at chill, 1.4 at chaotic. */
+export function chaosFactor(settings: BuddySettings) {
+  return 0.6 + (settings.chaos / 100) * 0.8;
+}

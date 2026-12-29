@@ -101,6 +101,15 @@ export type Pose = {
   /** Cartoon stars circling his head after a fall. */
   dizzy: number;
   dizzySpin: number;
+  /** A small mouth: shown while singing or yawning, open 0..1. */
+  mouthShow: number;
+  mouthOpen: number;
+  /** 0 none, 1 cap, 2 backwards cap, 3 beanie, 4 cowboy hat, 5 bucket hat. */
+  hatKind: number;
+  glasses: number;
+  /** Floating Zzz while he naps. */
+  zzz: number;
+  zzzPhase: number;
 };
 
 export type Travel = {
@@ -212,7 +221,13 @@ export const restPose: Pose = {
   ropeShow: 0,
   ropePhase: 0,
   dizzy: 0,
-  dizzySpin: 0
+  dizzySpin: 0,
+  mouthShow: 0,
+  mouthOpen: 0,
+  hatKind: 0,
+  glasses: 0,
+  zzz: 0,
+  zzzPhase: 0
 };
 
 function clamp01(value: number) {
@@ -357,11 +372,24 @@ const tricks: Trick[] = [
 
 export const trickNames = tricks.map((trick) => trick.name);
 
+// Tricks in rough order of difficulty; he learns more of them the longer you listen.
+const trickLadder = ["ollie", "pop-shove-it", "manual", "kickflip", "heelflip", "360-shove-it", "varial-flip", "impossible", "tre-flip", "double-kickflip"];
+let unlockedTricks = trickLadder.length;
+
+export function setUnlockedTricks(count: number) {
+  unlockedTricks = Math.max(3, Math.min(trickLadder.length, Math.round(count)));
+}
+
+export function getTrickLadder() {
+  return trickLadder.slice();
+}
+
 function pickTricks(key: string, count: number) {
+  const known = tricks.filter((trick) => trickLadder.indexOf(trick.name) < unlockedTricks);
   const chosen: Trick[] = [];
   let attempt = 0;
   while (chosen.length < count && attempt < 20) {
-    const trick = tricks[hashString(`${key}:${attempt}`) % tricks.length];
+    const trick = known[hashString(`${key}:${attempt}`) % known.length];
     if (!chosen.includes(trick)) chosen.push(trick);
     attempt += 1;
   }
@@ -2427,7 +2455,7 @@ const moves: Move[] = [
 
 export const danceMoveNames = moves.map((move) => move.name);
 
-const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {}, sections: {} };
+const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none", glasses: false }, scene: "none" };
 const poolCache = new Map<string, Move[]>();
 
 // The genre style or easter egg decides how often each move comes up (danceStyles.ts).
@@ -3127,16 +3155,16 @@ export function getDancePose(
   travel?: Travel,
   profile: DanceProfile = defaultProfile,
   room: 1 | -1 = 1,
-  section?: SectionKind
+  section?: SectionKind,
+  forcedMove?: string
 ) {
   const context = getContext(seed, beat, room);
   const base = groove(context);
   if (isIdle) return base;
 
-  const sectionMove = section ? getSectionMove(profile, section, context.phrase) : undefined;
   const move = travel
     ? getTravelPose(beat, travel, seed, undefined, profile)
-    : (sectionMove ?? pickMove(seed, context.phrase, bpm, profile)).pose(context);
+    : choosePhraseMove(seed, context.phrase, bpm, profile, section, forcedMove).pose(context);
   const envelope =
     smoothStep(context.phraseBeat / envelopeBeats) *
     smoothStep((phraseBeats - context.phraseBeat) / envelopeBeats);
@@ -3160,6 +3188,34 @@ function getSectionMove(profile: DanceProfile, section: SectionKind, phrase: num
     .map(([name]) => name);
   if (favourites.length === 0) return undefined;
   return moves.find((move) => move.name === favourites[((phrase % favourites.length) + favourites.length) % favourites.length]);
+}
+
+function choosePhraseMove(
+  seed: string,
+  phrase: number,
+  bpm: number,
+  profile: DanceProfile,
+  section: SectionKind | undefined,
+  forcedMove: string | undefined
+) {
+  const forced = forcedMove ? moves.find((move) => move.name === forcedMove) : undefined;
+  const sectionMove = section ? getSectionMove(profile, section, phrase) : undefined;
+  return forced ?? sectionMove ?? pickMove(seed, phrase, bpm, profile);
+}
+
+/** The name of what he will do this phrase, for listening stats. */
+export function describePhrase(
+  seed: string,
+  beat: number,
+  bpm: number,
+  profile: DanceProfile = defaultProfile,
+  section?: SectionKind,
+  forcedMove?: string,
+  travel?: Travel
+) {
+  const phrase = Math.floor(beat / phraseBeats);
+  if (travel) return `travel:${getTravelPlan(seed, phrase, travel.distance, profile).mode}`;
+  return choosePhraseMove(seed, phrase, bpm, profile, section, forcedMove).name;
 }
 
 /** Whether the song's structure takes over this phrase (so he stays put instead of travelling). */
@@ -3404,6 +3460,67 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
       return vec(point.x, Math.max(0, point.y), point.z);
     });
     thin.push(line(rope));
+  }
+  // Face and outfit, in the head's own frame so they turn with it.
+  const onHead = (x: number, y: number, z: number) => plus(head, headTurn(vec(x, y, z)));
+  const facesCamera = (x: number, y: number, z: number) =>
+    rotateY(headTurn(vec(x, y, z)), pose.yaw).z > 2;
+  if (pose.mouthShow > 0.3 && facesCamera(0, -5.5, 9.6)) {
+    const mouth = project(onHead(0, -5.5, 9.6));
+    const open = 0.5 + 3.2 * clamp01(pose.mouthOpen);
+    thin.push(
+      `M${(mouth.x - 2.2).toFixed(1)} ${mouth.y.toFixed(1)} A2.2 ${(open / 2).toFixed(2)} 0 1 0 ${(mouth.x + 2.2).toFixed(1)} ${mouth.y.toFixed(1)} ` +
+      `A2.2 ${(open / 2).toFixed(2)} 0 1 0 ${(mouth.x - 2.2).toFixed(1)} ${mouth.y.toFixed(1)}`
+    );
+  }
+  if (pose.glasses >= 0.5) {
+    for (const side of [-1, 1]) {
+      if (!facesCamera(side * 4.2, 1.5, 10)) continue;
+      thick.push(line([onHead(side * 2.4, 1.5, 10.6), onHead(side * 6, 1.5, 9.2)]));
+    }
+    if (facesCamera(0, 1.5, 11)) thin.push(line([onHead(-2.4, 2, 10.8), onHead(2.4, 2, 10.8)]));
+  }
+  const hat = Math.round(pose.hatKind);
+  if (hat > 0) {
+    const ring = (y: number, radius: number, steps = 14) =>
+      Array.from({ length: steps + 1 }, (_, step) => {
+        const angle = (Math.PI * 2 * step) / steps;
+        return onHead(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+      });
+    const dome = (height: number, radius = 11.6, base = 3) =>
+      Array.from({ length: 11 }, (_, step) => {
+        const angle = (Math.PI * step) / 10;
+        return onHead(Math.cos(angle) * radius, base + Math.sin(angle) * height, 0);
+      });
+    if (hat === 1 || hat === 2) {
+      const forward = hat === 1 ? 1 : -1;
+      thin.push(line(dome(9.5)));
+      thick.push(line([onHead(-7, 3.5, forward * 7), onHead(0, 3, forward * 17), onHead(7, 3.5, forward * 7)]));
+    } else if (hat === 3) {
+      thin.push(line(dome(11)), line([onHead(-11.6, 3, 0), onHead(11.6, 3, 0)]));
+      const pom = project(onHead(0, 15.5, 0));
+      thin.push(`M${(pom.x + 2.6).toFixed(1)} ${pom.y.toFixed(1)} a2.6 2.6 0 1 0 -5.2 0 a2.6 2.6 0 1 0 5.2 0`);
+    } else if (hat === 4) {
+      thin.push(line(ring(6, 19)));
+      thin.push(line([onHead(-8, 6, 0), onHead(-7.5, 16, 0), onHead(0, 13.5, 0), onHead(7.5, 16, 0), onHead(8, 6, 0)]));
+    } else if (hat === 5) {
+      thin.push(line(ring(4.5, 15)));
+      thin.push(line([onHead(-9.5, 5, 0), onHead(-8, 13, 0), onHead(8, 13, 0), onHead(9.5, 5, 0)]));
+    }
+  }
+  if (pose.zzz > 0.05) {
+    // Little z's floating up from his head while he sleeps.
+    const from = project(plus(head, vec(6, 8, 0)));
+    for (let letter = 0; letter < 3; letter += 1) {
+      const rise = ((pose.zzzPhase * 0.5 + letter / 3) % 1);
+      const size = (2.5 + rise * 4) * pose.zzz;
+      const x = from.x + 6 + rise * 14 + Math.sin((pose.zzzPhase + letter) * 2) * 2;
+      const y = from.y - rise * 30;
+      thin.push(
+        `M${(x - size).toFixed(1)} ${(y - size).toFixed(1)} L${(x + size).toFixed(1)} ${(y - size).toFixed(1)} ` +
+        `L${(x - size).toFixed(1)} ${(y + size).toFixed(1)} L${(x + size).toFixed(1)} ${(y + size).toFixed(1)}`
+      );
+    }
   }
   if (pose.dizzy > 0.05) {
     // Cartoon stars orbiting above his head.

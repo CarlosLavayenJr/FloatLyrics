@@ -1,13 +1,29 @@
-import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { createAmbience, type AmbienceView } from "./ambience";
-import type { DanceProfile } from "./danceStyles";
-import { createPoseSpring } from "./poseSpring";
+import { chaosFactor, type BuddySettings } from "./buddySettings";
+import { createStats } from "./buddyStats";
+import { hatKinds, type DanceProfile } from "./danceStyles";
+import {
+  actionSeconds,
+  applyMood,
+  getActionPose,
+  getGesturePose,
+  getLineMood,
+  getRestingPose,
+  pickGesture,
+  type ActionName,
+  type GestureName
+} from "./figureLayers";
+import { startListening, type Listening } from "./lib/capture";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
 import { getSectionAt, type SectionKind, type SongSection } from "./lib/sections";
 import type { SpotifyPlayback } from "./lib/spotify";
+import type { Effect } from "./lyricWeather";
+import { createPoseSpring } from "./poseSpring";
 import {
   applyWind,
   blendPoses,
+  describePhrase,
   getDancePose,
   getPhraseHeadphones,
   getPropReveal,
@@ -19,6 +35,7 @@ import {
   sectionTakesOver,
   phraseBeats,
   restPose,
+  setUnlockedTricks,
   smoothStep
 } from "./stickFigure";
 
@@ -43,7 +60,10 @@ const idleBpm = 42;
 const boilFrameMs = 120;
 const travelEveryPhrases = 4;
 const headphonesChangeMs = 1100;
+const gestureCooldownMs = 3500;
 const svgNamespace = "http://www.w3.org/2000/svg";
+const activityMoves = ["skate", "shadow-boxing", "basketball", "football", "keepy-uppy", "jump-rope", "banana-slip"];
+const clickActions: ActionName[] = ["high-five", "kickflip", "cartwheel", "jump"];
 
 type StickFigure = {
   props: SVGPathElement;
@@ -53,6 +73,8 @@ type StickFigure = {
   thick: SVGPathElement;
 };
 
+export type LyricLineInfo = { index: number; text: string; durationMs: number };
+
 type DancerProps = {
   kind: BuddyKind;
   grid: BeatGrid;
@@ -61,13 +83,32 @@ type DancerProps = {
   syncAdjustmentMs: number;
   profile: DanceProfile;
   sections: SongSection[];
-  /** The lyric being sung, for lyric-driven weather. */
+  /** The lyric being sung (and the next line), for lyric-driven weather. */
   lyric: string;
+  /** The line being sung right now, for gestures, mood, and singing along. */
+  lyricLine: LyricLineInfo | null;
+  settings: BuddySettings;
+  onStats: (stats: Array<{ label: string; value: string }>) => void;
+  onListenStatus: (status: string) => void;
+  onWeatherStatus: (status: string) => void;
   controlsRef: RefObject<HTMLElement | null>;
 };
 
 function prefersReducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+// Open-Meteo weather codes to quiet background effects.
+function weatherEffects(code: number, isDay: boolean): { effects: Effect[]; label: string } {
+  if (code === 0) return { effects: isDay ? ["sun"] : ["stars", "moon"], label: "Clear" };
+  if (code <= 2) return { effects: ["clouds", isDay ? "sun" : "moon"], label: "Partly cloudy" };
+  if (code === 3) return { effects: ["clouds"], label: "Cloudy" };
+  if (code === 45 || code === 48) return { effects: ["fog"], label: "Foggy" };
+  if (code >= 51 && code <= 57) return { effects: ["rain"], label: "Drizzle" };
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { effects: ["rain", "clouds"], label: "Rain" };
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { effects: ["snow", "clouds"], label: "Snow" };
+  if (code >= 95) return { effects: ["storm", "clouds"], label: "Thunderstorm" };
+  return { effects: [], label: "Mild" };
 }
 
 export default function Dancer({
@@ -79,9 +120,15 @@ export default function Dancer({
   profile,
   sections,
   lyric,
+  lyricLine,
+  settings,
+  onStats,
+  onListenStatus,
+  onWeatherStatus,
   controlsRef
 }: DancerProps) {
   const stage = useRef<HTMLDivElement | null>(null);
+  const hitbox = useRef<HTMLDivElement | null>(null);
   const monoRig = useRef<HTMLDivElement | null>(null);
   const monoArm = useRef<HTMLDivElement | null>(null);
   const monoHeadphones = useRef<SVGSVGElement | null>(null);
@@ -92,8 +139,96 @@ export default function Dancer({
   const ambienceBackSvg = useRef<SVGSVGElement | null>(null);
   const ambienceBackStrokes = useRef<SVGPathElement | null>(null);
   const boilNoise = useRef<SVGFETurbulenceElement | null>(null);
-  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections, lyric });
-  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile, sections, lyric };
+  const listening = useRef<Listening | null>(null);
+  const outside = useRef<{ effects: Effect[]; snowy: boolean; sunny: boolean } | null>(null);
+  const onBattery = useRef(false);
+  const callbacks = useRef({ onStats, onListenStatus, onWeatherStatus });
+  callbacks.current = { onStats, onListenStatus, onWeatherStatus };
+
+  // Activities off: zero their weights (and give the pool its own cache key).
+  const effectiveProfile = useMemo<DanceProfile>(() => {
+    if (settings.activities) return profile;
+    const weights = { ...profile.weights };
+    for (const name of activityMoves) weights[name] = 0;
+    return { ...profile, key: `${profile.key}|no-activities`, weights, travel: { ...profile.travel, skate: 0 } };
+  }, [profile, settings.activities]);
+
+  const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile: effectiveProfile, sections, lyric, lyricLine, settings });
+  live.current = { grid, playback, playbackUpdatedAt, syncAdjustmentMs, profile: effectiveProfile, sections, lyric, lyricLine, settings };
+
+  // Hearing the system audio, when allowed.
+  useEffect(() => {
+    if (!settings.listen || kind === "off") {
+      listening.current?.stop();
+      listening.current = null;
+      callbacks.current.onListenStatus(settings.listen ? "Paused while the buddy is off" : "Off");
+      return;
+    }
+    let cancelled = false;
+    callbacks.current.onListenStatus("Asking for access…");
+    startListening()
+      .then((controller) => {
+        if (cancelled) {
+          controller.stop();
+          return;
+        }
+        listening.current = controller;
+        callbacks.current.onListenStatus("Listening: following the real beat");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          callbacks.current.onListenStatus("Couldn't hear the music. Allow FloatLyrics in System Settings → Privacy → Screen Recording.");
+        }
+      });
+    return () => {
+      cancelled = true;
+      listening.current?.stop();
+      listening.current = null;
+    };
+  }, [settings.listen, kind]);
+
+  // Real weather where you are, refreshed every twenty minutes.
+  useEffect(() => {
+    if (!settings.localWeather || settings.city.trim().length < 2) {
+      outside.current = null;
+      callbacks.current.onWeatherStatus(settings.localWeather ? "Type your city" : "Off");
+      return;
+    }
+    let cancelled = false;
+    async function refresh() {
+      const weather = await window.floatLyrics?.getWeather?.(settings.city);
+      if (cancelled) return;
+      if (!weather) {
+        outside.current = null;
+        callbacks.current.onWeatherStatus("Couldn't find that city");
+        return;
+      }
+      const mapped = weatherEffects(weather.code, weather.isDay);
+      outside.current = {
+        effects: mapped.effects,
+        snowy: mapped.effects.includes("snow"),
+        sunny: mapped.effects.includes("sun")
+      };
+      callbacks.current.onWeatherStatus(`${mapped.label} in ${weather.city}`);
+    }
+    const debounce = window.setTimeout(() => void refresh(), 800);
+    const timer = window.setInterval(() => void refresh(), 20 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(debounce);
+      window.clearInterval(timer);
+    };
+  }, [settings.localWeather, settings.city]);
+
+  // Ease off on battery.
+  useEffect(() => {
+    void window.floatLyrics?.isOnBattery?.().then((value) => {
+      onBattery.current = value;
+    });
+    return window.floatLyrics?.onBatteryChange?.((value) => {
+      onBattery.current = value;
+    });
+  }, []);
 
   useEffect(() => {
     const stageElement = stage.current;
@@ -101,6 +236,7 @@ export default function Dancer({
     const measuredStage = stageElement;
     // Captured up front: StrictMode detaches refs before effect cleanup runs.
     const stickSvgElement = stickSvg.current;
+    const hitboxElement = hitbox.current;
     const ambienceLayer = ambienceSvg.current;
     const ambienceStrokePath = ambienceStrokes.current;
     const ambienceFillPath = ambienceFills.current;
@@ -108,15 +244,17 @@ export default function Dancer({
     const ambienceBackPath = ambienceBackStrokes.current;
 
     const reducedMotion = prefersReducedMotion();
+    const stats = createStats();
     let width = 0;
     let height = 0;
     let floorY = 0;
     let figure: StickFigure | null = null;
     // Which side the stick figure is standing on (-1 left, 1 right) and the trip in progress.
     let side: -1 | 1 = -1;
-    let trip: { phrase: number; from: -1 | 1 } | null = null;
+    let trip: { phrase: number; from: -1 | 1; startX: number | null } | null = null;
     let animationFrame = 0;
     let lastFrameAt = performance.now();
+    let pendingDelta = 0;
     let lastBoilAt = 0;
     let boilSeed = 0;
     let idleBeat = 0;
@@ -128,6 +266,7 @@ export default function Dancer({
     const ambience = createAmbience();
     const poseSpring = createPoseSpring();
     let wind = 0;
+    let beam = 0;
     let head: AmbienceView["head"] = null;
     let notesFromHeadphones = false;
     let layerOpacity = 0.5;
@@ -136,6 +275,35 @@ export default function Dancer({
     let lastFigureX: number | null = null;
     let velocityX = 0;
     let lookAt: number | null = null;
+
+    // Life between and around songs.
+    let pausedSince = performance.now();
+    let wasDancing = false;
+    let lastSeed = "";
+    let bowedFor = "";
+    let lastPhrase = Number.NaN;
+    let phaseCorrection = 0;
+    let lastOnsetSeen = 0;
+    // Acting out the lyrics.
+    let gesture: { name: GestureName; start: number } | null = null;
+    let lastGestureAt = -Infinity;
+    let lastLineIndex = -1;
+    let lineStartedAt = 0;
+    let mood = 0;
+    let moodTarget = 0;
+    // Things you make him do.
+    let action: { name: ActionName; start: number } | null = null;
+    let forcedMove: { name: string; phrase: number } | null = null;
+    let boostUntil = 0;
+    let customX: number | null = null;
+    let drag: { x: number; y: number; pointerId: number; moved: boolean; startX: number; startY: number } | null = null;
+    let fall: { lift: number; speed: number } | null = null;
+    let lastWaveAt = 0;
+    let figureBox = { x: 0, top: 0, width: 0, height: 0 };
+
+    function startAction(name: ActionName, now = performance.now()) {
+      action = { name, start: now };
+    }
 
     function measure() {
       width = measuredStage.clientWidth;
@@ -309,62 +477,140 @@ export default function Dancer({
     }
 
     function renderStick(
+      now: number,
       beat: number,
       bpm: number,
       seed: string,
       isIdle: boolean,
       deltaMs: number,
-      section: SectionKind | undefined
+      section: SectionKind | undefined,
+      danceEnergy: number
     ) {
       if (!figure) return;
+      const { profile: danceProfile, settings: current } = live.current;
 
       const isSide = width / Math.max(1, height) >= sideLayoutAspect;
       const figureHeight = Math.max(40, (floorY - 24) * (isSide ? 0.88 : 0.92));
       const scale = figureHeight / stickUnitHeight;
       const sideX = (at: -1 | 1) => (at === -1 ? 20 + 36 * scale : width - 36 - 36 * scale);
-      const canTravel = isSide && !reducedMotion && !isIdle && sideX(1) - sideX(-1) > 40 * scale;
+      const canTravel = isSide && !reducedMotion && !isIdle && !drag && !fall && sideX(1) - sideX(-1) > 40 * scale;
       // A solo, drop, or other section move keeps him on the spot for that phrase.
-      const sectionHoldsHim = sectionTakesOver(live.current.profile, section);
-      const isTravelPhrase = (phrase: number) =>
-        canTravel &&
-        !(phrase === Math.floor(beat / phraseBeats) && sectionHoldsHim) &&
-        ((phrase % travelEveryPhrases) + travelEveryPhrases) % travelEveryPhrases === travelEveryPhrases - 1;
-
+      const sectionHoldsHim = sectionTakesOver(danceProfile, section);
       const phrase = Math.floor(beat / phraseBeats);
+      const forced = forcedMove && forcedMove.phrase === phrase ? forcedMove.name : undefined;
+      const isTravelPhrase = (atPhrase: number) =>
+        canTravel &&
+        !(atPhrase === phrase && (sectionHoldsHim || forced)) &&
+        ((atPhrase % travelEveryPhrases) + travelEveryPhrases) % travelEveryPhrases === travelEveryPhrases - 1;
+
       if (trip && trip.phrase !== phrase) {
         side = trip.from === -1 ? 1 : -1;
         trip = null;
+        customX = null;
       }
-      if (!trip && isTravelPhrase(phrase)) trip = { phrase, from: side };
+      if (!trip && isTravelPhrase(phrase)) trip = { phrase, from: side, startX: customX };
 
-      let x = isSide ? sideX(side) : width / 2;
+      let x = isSide ? customX ?? sideX(side) : customX ?? width / 2;
       let travel: { direction: 1 | -1; distance: number } | undefined;
       let propsPath = "";
       if (trip && isSide) {
         const to: -1 | 1 = trip.from === -1 ? 1 : -1;
-        const start = sideX(trip.from);
+        const start = trip.startX ?? sideX(trip.from);
         const end = sideX(to);
         const phraseBeat = beat - phrase * phraseBeats;
-        travel = { direction: to, distance: Math.abs(end - start) / scale };
-        const plan = getTravelPlan(seed, phrase, travel.distance, live.current.profile);
+        travel = { direction: end >= start ? 1 : -1, distance: Math.max(1, Math.abs(end - start) / scale) };
+        const plan = getTravelPlan(seed, phrase, travel.distance, danceProfile);
         x = start + (end - start) * getTravelFraction(phraseBeat, plan);
-        propsPath = drawProps(getTravelProps(plan, travel.distance), getPropReveal(phraseBeat), start, to, scale);
+        propsPath = drawProps(getTravelProps(plan, travel.distance), getPropReveal(phraseBeat), start, travel.direction, scale);
       }
       figure.props.setAttribute("d", propsPath);
+      const room: 1 | -1 = isSide ? (x > width / 2 ? -1 : 1) : 1;
+
+      // Count what he does, phrase by phrase.
+      if (!isIdle && phrase !== lastPhrase) {
+        lastPhrase = phrase;
+        stats.addMove(describePhrase(seed, beat, bpm, danceProfile, section, forced, travel));
+        if (forcedMove && forcedMove.phrase < phrase) forcedMove = null;
+      }
 
       // Headphones come on and off between moves, and always come off when the music stops.
-      const { profile: danceProfile } = live.current;
       const phraseHeadphones = getPhraseHeadphones(seed, beat, bpm, isTravelPhrase, danceProfile);
       const worn = headphones * phraseHeadphones.worn;
       const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
 
-      const target = applyWind(blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle, travel, danceProfile, isSide && side === 1 ? -1 : 1, section), energy), wind);
+      // The dance, or resting between songs.
+      const pausedSeconds = (now - pausedSince) / 1000;
+      let target = isIdle
+        ? getRestingPose(pausedSeconds, now / 1000)
+        : blendPoses(restPose, getDancePose(seed, beat, bpm, false, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
+
+      // Acting out the lyrics: mood always, gestures when the arms are free.
+      if (current.gestures && !isIdle) {
+        target = applyMood(target, mood);
+        const armsBusy = travel || target.guitarShow > 0.5 || target.boardShow > 0.5 || target.ballShow > 0.5 || target.ropeShow > 0.5 || target.leftGrip > 0.5;
+        if (gesture && !armsBusy) {
+          const acted = getGesturePose(gesture.name, (now - gesture.start) / 1000, target);
+          if (acted) target = acted;
+          else gesture = null;
+        }
+      }
+
+      // One-off actions: reactions, clicks, keys, being dragged.
+      if (drag) {
+        if (!action || action.name !== "flail") startAction("flail", now);
+      }
+      if (action) {
+        const acted = getActionPose(action.name, (now - action.start) / 1000, target, room);
+        if (acted) target = acted;
+        else action = null;
+      }
+
+      // Outfit for the song (and the weather outside).
+      if (current.outfits) {
+        const outfit = danceProfile.outfit;
+        let hat = hatKinds[outfit.hat] ?? 0;
+        let glasses = outfit.glasses;
+        if (outside.current?.snowy) hat = hatKinds.beanie;
+        if (outside.current?.sunny) glasses = true;
+        target.hatKind = hat;
+        target.glasses = glasses ? 1 : 0;
+      }
+
+      // Singing along: the mouth moves through the first part of each line.
+      if (current.mouth && !isIdle && target.mouthShow < 0.5 && live.current.lyricLine) {
+        const singFor = Math.min(4000, live.current.lyricLine.durationMs * 0.85);
+        const into = now - lineStartedAt;
+        if (into >= 0 && into < singFor) {
+          target.mouthShow = 1;
+          target.mouthOpen = 0.35 + 0.35 * Math.sin(into * 0.016) + 0.2 * Math.sin(into * 0.027);
+        }
+      }
+
+      if (beam > 0) target.airY += beam * 18;
+      target = applyWind(target, wind);
+
       // Something going by catches his eye: the head turns to follow it.
-      if (lookAt !== null) {
+      if (lookAt !== null && !isIdle) {
         const towards = Math.max(-1, Math.min(1, (lookAt - x) / (140 * scale))) * 1.1;
         const relative = Math.max(-1.3, Math.min(1.3, towards - target.yaw));
         target.headYaw += (relative - target.headYaw) * 0.75;
       }
+
+      // Dragged: he hangs from the cursor. Dropped: he falls back to the floor.
+      let lift = 0;
+      if (drag) {
+        x = drag.x;
+        lift = Math.max(0, floorY - (drag.y + figureHeight * 0.8));
+      } else if (fall) {
+        fall.speed += 0.0025 * deltaMs;
+        fall.lift = Math.max(0, fall.lift - fall.speed * deltaMs);
+        lift = fall.lift;
+        if (fall.lift <= 0) {
+          fall = null;
+          startAction("land", now);
+        }
+      }
+
       const pose = reducedMotion ? target : poseSpring.update(target, deltaMs);
       const drawing = getStickDrawing(pose, worn, reach);
       figure.shadow.setAttribute("d", drawing.shadow);
@@ -374,29 +620,54 @@ export default function Dancer({
       const originX = x + pose.shiftX * scale;
       figure.group.setAttribute(
         "transform",
-        `translate(${originX.toFixed(1)} ${floorY.toFixed(1)}) scale(${scale.toFixed(3)})`
+        `translate(${originX.toFixed(1)} ${(floorY - lift).toFixed(1)}) scale(${scale.toFixed(3)})`
       );
       layerOpacity = isSide ? 0.55 : 0.18;
       figure.group.style.opacity = String(layerOpacity);
       figure.props.style.opacity = String(layerOpacity);
-      head = { x: originX + drawing.head.x * scale, y: floorY + drawing.head.y * scale, scale };
+      head = { x: originX + drawing.head.x * scale, y: floorY - lift + drawing.head.y * scale, scale };
       notesFromHeadphones = worn > 0.8 && !isIdle;
       trackMotion(originX, head.y, deltaMs);
       sparks = pose.grind > 0.5
         ? { x: originX + pose.boardX * scale, y: floorY - (pose.boardLift - 4) * scale }
         : null;
+
+      // Keep the grab handle over him.
+      figureBox = { x: originX - 30 * scale, top: floorY - lift - 128 * scale, width: 60 * scale, height: 128 * scale };
+      if (hitboxElement) {
+        hitboxElement.style.transform = `translate(${figureBox.x.toFixed(0)}px, ${figureBox.top.toFixed(0)}px)`;
+        hitboxElement.style.width = `${figureBox.width.toFixed(0)}px`;
+        hitboxElement.style.height = `${figureBox.height.toFixed(0)}px`;
+      }
+      return { x, scale, room };
     }
 
     function frame(now: number) {
       animationFrame = window.requestAnimationFrame(frame);
-      const deltaMs = Math.min(100, now - lastFrameAt);
+      const rawDelta = Math.min(100, now - lastFrameAt);
       lastFrameAt = now;
+      // On battery, draw every other frame.
+      pendingDelta += rawDelta;
       frameCount += 1;
+      if (onBattery.current && frameCount % 2 === 1) return;
+      const deltaMs = Math.min(100, pendingDelta);
+      pendingDelta = 0;
       if (frameCount % 30 === 0) measure();
 
-      const { grid: currentGrid, playback: currentPlayback } = live.current;
+      const { grid: songGrid, playback: currentPlayback, settings: current, lyricLine: line } = live.current;
       const progressMs = getProgressMs(deltaMs);
       const isDancing = Boolean(currentPlayback?.is_playing) && progressMs !== null;
+      const seed = currentPlayback ? `${currentPlayback.title}|${currentPlayback.artist}` : "idle";
+
+      // Hearing the music: real loudness, and the tempo when Deezer didn't have one.
+      const heard = listening.current;
+      const heardTempo = heard?.tempo() ?? null;
+      const currentGrid = heardTempo && songGrid.source === "default" ? { ...songGrid, bpm: heardTempo, offsetMs: 0 } : songGrid;
+      const loudness = heard ? heard.energy() : null;
+      const chaos = chaosFactor(current);
+      const boosted = now < boostUntil ? 1.25 : 1;
+      const danceEnergy = (loudness === null ? 1 : 0.6 + 0.6 * loudness) * (0.75 + 0.25 * chaos) * boosted;
+
       const targetEnergy = (isDancing ? 1 : 0.22) * (reducedMotion ? 0.3 : 1);
       energy += (targetEnergy - energy) * Math.min(1, deltaMs / 400);
 
@@ -412,11 +683,57 @@ export default function Dancer({
       let beat: number;
       if (isDancing && progressMs !== null) {
         beat = getBeatPosition(currentGrid, progressMs);
+        // Nudge the beat grid towards the kicks we actually hear.
+        if (heard) {
+          const msPerBeat = 60000 / currentGrid.bpm;
+          for (const onset of heard.onsets()) {
+            if (onset <= lastOnsetSeen) continue;
+            lastOnsetSeen = onset;
+            const atOnset = beat + phaseCorrection - (now - onset) / msPerBeat;
+            const error = atOnset - Math.round(atOnset);
+            if (Math.abs(error) < 0.3) phaseCorrection = Math.max(-0.45, Math.min(0.45, phaseCorrection - error * 0.12));
+          }
+        }
+        beat += phaseCorrection;
         idleBeat = beat;
       } else {
         idleBeat += (deltaMs / 60000) * idleBpm;
         beat = idleBeat;
       }
+
+      // Around songs: waking up, new songs, the end of a song.
+      if (isDancing && !wasDancing && (now - pausedSince) / 1000 > 7) startAction("wake", now);
+      if (!isDancing && wasDancing) pausedSince = now;
+      if (isDancing && seed !== lastSeed) {
+        if (lastSeed && lastSeed !== "idle" && !action) startAction(currentGrid.bpm < 90 ? "shrug" : "new-song", now);
+        lastSeed = seed;
+        stats.addGenre(live.current.profile.label.split(":")[0]?.replace(/^Easter egg$/, "") ?? "");
+      }
+      if (isDancing && currentPlayback && progressMs !== null && currentPlayback.duration_ms - progressMs < 3200 && bowedFor !== seed) {
+        bowedFor = seed;
+        startAction("bow", now);
+      }
+      wasDancing = isDancing;
+      if (isDancing) stats.addListen(deltaMs);
+      if (frameCount % 300 === 0) {
+        stats.save();
+        setUnlockedTricks(stats.unlockedTricks());
+        callbacks.current.onStats(stats.summary());
+      }
+
+      // A new lyric line: maybe act it out, and let its words colour his mood.
+      if (line && line.index !== lastLineIndex) {
+        lastLineIndex = line.index;
+        lineStartedAt = now;
+        moodTarget = getLineMood(line.text);
+        const wanted = pickGesture(line.text);
+        if (wanted && now - lastGestureAt > gestureCooldownMs / chaos) {
+          gesture = { name: wanted, start: now + 150 };
+          lastGestureAt = now;
+        }
+      }
+      moodTarget *= Math.exp(-deltaMs / 8000);
+      mood += (moodTarget - mood) * Math.min(1, deltaMs / 1500);
 
       if (now - lastBoilAt > boilFrameMs && boilNoise.current && !reducedMotion) {
         lastBoilAt = now;
@@ -424,8 +741,22 @@ export default function Dancer({
         boilNoise.current.setAttribute("seed", String(boilSeed + 1));
       }
 
+      // The section a phrase belongs to is read a beat and a half in, so a solo that starts
+      // just after the phrase boundary still claims it.
+      const msPerBeat = 60000 / currentGrid.bpm;
+      const phraseStartMs = progressMs === null
+        ? null
+        : progressMs - (beat - Math.floor(beat / phraseBeats) * phraseBeats) * msPerBeat;
+      const section = phraseStartMs === null || live.current.sections.length === 0
+        ? undefined
+        : getSectionAt(live.current.sections, phraseStartMs + msPerBeat * 1.5);
+      const sectionNow = progressMs === null || live.current.sections.length === 0
+        ? undefined
+        : getSectionAt(live.current.sections, progressMs);
+
       // Ambient events use last frame's head position; their wind pushes this frame's pose.
       if (!reducedMotion && ambienceStrokePath && ambienceFillPath && ambienceLayer) {
+        const showSky = current.scenery || current.timeOfDay;
         const scene = ambience.update(now, {
           width,
           height,
@@ -434,35 +765,112 @@ export default function Dancer({
           notesFromHeadphones,
           motion,
           sparks,
-          lyric: live.current.playback?.is_playing ? live.current.lyric : ""
+          lyric: currentPlayback?.is_playing ? live.current.lyric : "",
+          passersBy: current.passersBy,
+          lyricWeather: current.lyricWeather,
+          chaos,
+          ambientWeather: outside.current?.effects,
+          scenery: showSky && kind === "stick"
+            ? {
+                scene: current.scenery ? live.current.profile.scene : "none",
+                bigMoment: isDancing && (sectionNow === "chorus" || sectionNow === "instrumental"),
+                slow: currentGrid.bpm < 95,
+                beat,
+                dancerX: lastFigureX ?? width / 2,
+                hour: current.timeOfDay ? new Date().getHours() : null,
+                unit: head?.scale ?? 1.4
+              }
+            : null
         });
         wind = scene.wind;
+        beam = scene.beam;
         ambienceStrokePath.setAttribute("d", scene.strokes);
         ambienceFillPath.setAttribute("d", scene.fills);
         ambienceLayer.style.opacity = String(layerOpacity);
         ambienceBackPath?.setAttribute("d", scene.backStrokes);
-        if (ambienceBackLayer) ambienceBackLayer.style.opacity = String(layerOpacity * 0.55);
+        if (ambienceBackLayer) ambienceBackLayer.style.opacity = String(layerOpacity * 0.42);
         lookAt = scene.lookAt;
       }
 
       const down = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
       const sway = Math.cos(Math.PI * beat);
-      const seed = currentPlayback ? `${currentPlayback.title}|${currentPlayback.artist}` : "idle";
       if (kind === "mono") renderMono(beat, down, sway, deltaMs);
-      else {
-        // The section a phrase belongs to is read a beat and a half in, so a solo that starts
-        // just after the phrase boundary still claims it.
-        const msPerBeat = 60000 / currentGrid.bpm;
-        const phraseStartMs = progressMs === null
-          ? null
-          : progressMs - (beat - Math.floor(beat / phraseBeats) * phraseBeats) * msPerBeat;
-        const section = phraseStartMs === null || live.current.sections.length === 0
-          ? undefined
-          : getSectionAt(live.current.sections, phraseStartMs + msPerBeat * 1.5);
-        renderStick(beat, currentGrid.bpm, seed, !isDancing, deltaMs, section);
+      else renderStick(now, beat, currentGrid.bpm, seed, !isDancing, deltaMs, section, danceEnergy);
+    }
+
+    // ---- Poking, dragging, hovering, and keys ----
+    function stagePoint(event: PointerEvent) {
+      const bounds = measuredStage.getBoundingClientRect();
+      return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      if (event.button !== 0 || kind !== "stick") return;
+      event.preventDefault();
+      const point = stagePoint(event);
+      drag = { ...point, pointerId: event.pointerId, moved: false, startX: point.x, startY: point.y };
+      hitboxElement?.setPointerCapture(event.pointerId);
+    }
+
+    function handlePointerMove(event: PointerEvent) {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const point = stagePoint(event);
+      if (!drag.moved && Math.hypot(point.x - drag.startX, point.y - drag.startY) < 6) return;
+      drag.moved = true;
+      drag.x = Math.max(20, Math.min(width - 20, point.x));
+      drag.y = Math.min(floorY, point.y);
+      customX = drag.x;
+    }
+
+    function handlePointerUp(event: PointerEvent) {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const wasDragged = drag.moved;
+      const point = stagePoint(event);
+      const figureHeight = figureBox.height;
+      drag = null;
+      if (hitboxElement?.hasPointerCapture(event.pointerId)) hitboxElement.releasePointerCapture(event.pointerId);
+      stats.addPoke();
+      if (wasDragged) {
+        action = null;
+        const lift = Math.max(0, floorY - (Math.min(floorY, point.y) + figureHeight * 0.8));
+        fall = lift > 2 ? { lift, speed: 0 } : null;
+        if (!fall) startAction("land");
+      } else {
+        startAction(clickActions[Math.floor(Math.random() * clickActions.length)]);
       }
     }
 
+    function handlePointerEnter() {
+      const now = performance.now();
+      if (!drag && !action && now - lastWaveAt > 5000) {
+        lastWaveAt = now;
+        startAction("wave", now);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (kind !== "stick" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      const key = event.key.toLowerCase();
+      const now = performance.now();
+      const keyActions: Record<string, ActionName> = { k: "kickflip", c: "cartwheel", j: "jump", w: "wave", h: "high-five" };
+      if (keyActions[key]) startAction(keyActions[key], now);
+      else if (key === "b") forcedMove = { name: "banana-slip", phrase: lastPhrase + 1 };
+      else if (key === "d") boostUntil = now + 8000;
+      else return;
+      stats.addPoke();
+    }
+
+    hitboxElement?.addEventListener("pointerdown", handlePointerDown);
+    hitboxElement?.addEventListener("pointermove", handlePointerMove);
+    hitboxElement?.addEventListener("pointerup", handlePointerUp);
+    hitboxElement?.addEventListener("pointercancel", handlePointerUp);
+    hitboxElement?.addEventListener("pointerenter", handlePointerEnter);
+    window.addEventListener("keydown", handleKeyDown);
+
+    setUnlockedTricks(stats.unlockedTricks());
+    callbacks.current.onStats(stats.summary());
     const resizeObserver = new ResizeObserver(measure);
     resizeObserver.observe(measuredStage);
     measure();
@@ -471,6 +879,13 @@ export default function Dancer({
     return () => {
       window.cancelAnimationFrame(animationFrame);
       resizeObserver.disconnect();
+      stats.save();
+      hitboxElement?.removeEventListener("pointerdown", handlePointerDown);
+      hitboxElement?.removeEventListener("pointermove", handlePointerMove);
+      hitboxElement?.removeEventListener("pointerup", handlePointerUp);
+      hitboxElement?.removeEventListener("pointercancel", handlePointerUp);
+      hitboxElement?.removeEventListener("pointerenter", handlePointerEnter);
+      window.removeEventListener("keydown", handleKeyDown);
       stickSvgElement?.replaceChildren();
       figure = null;
     };
@@ -479,37 +894,42 @@ export default function Dancer({
   if (kind === "off" || (kind === "mono" && !hasMonoArt)) return null;
 
   return (
-    <div className={`dancer-stage dancer-${kind}`} ref={stage} aria-hidden="true">
-      <svg className="dancer-defs" width="0" height="0" focusable="false">
-        <filter id="dancer-boil" x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence ref={boilNoise} type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="1" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-      </svg>
-      <svg className="ambience-stage ambience-back" ref={ambienceBackSvg} focusable="false">
-        <path ref={ambienceBackStrokes} />
-      </svg>
-      {kind === "mono" ? (
-        <div className="mono-rig" ref={monoRig}>
-          <div className="mono-part" style={{ "--mono-art": `url("${monoBodyUrl}")` } as CSSProperties} />
-          <div
-            className="mono-part mono-arm"
-            ref={monoArm}
-            style={{ "--mono-art": `url("${monoArmUrl}")` } as CSSProperties}
-          />
-          <svg className="mono-headphones" ref={monoHeadphones} viewBox="0 0 1115 1297" focusable="false">
-            <path className="mono-headphones-band" d="M324 150 Q492 -250 676 140" />
-            <rect className="mono-headphones-cup" x="292" y="118" width="62" height="114" rx="28" />
-            <rect className="mono-headphones-cup" x="648" y="108" width="62" height="114" rx="28" />
-          </svg>
-        </div>
-      ) : (
-        <svg className="stick-stage" ref={stickSvg} />
+    <>
+      <div className={`dancer-stage dancer-${kind}`} ref={stage} aria-hidden="true">
+        <svg className="dancer-defs" width="0" height="0" focusable="false">
+          <filter id="dancer-boil" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence ref={boilNoise} type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="1" result="noise" />
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </svg>
+        <svg className="ambience-stage ambience-back" ref={ambienceBackSvg} focusable="false">
+          <path ref={ambienceBackStrokes} />
+        </svg>
+        {kind === "mono" ? (
+          <div className="mono-rig" ref={monoRig}>
+            <div className="mono-part" style={{ "--mono-art": `url("${monoBodyUrl}")` } as CSSProperties} />
+            <div
+              className="mono-part mono-arm"
+              ref={monoArm}
+              style={{ "--mono-art": `url("${monoArmUrl}")` } as CSSProperties}
+            />
+            <svg className="mono-headphones" ref={monoHeadphones} viewBox="0 0 1115 1297" focusable="false">
+              <path className="mono-headphones-band" d="M324 150 Q492 -250 676 140" />
+              <rect className="mono-headphones-cup" x="292" y="118" width="62" height="114" rx="28" />
+              <rect className="mono-headphones-cup" x="648" y="108" width="62" height="114" rx="28" />
+            </svg>
+          </div>
+        ) : (
+          <svg className="stick-stage" ref={stickSvg} />
+        )}
+        <svg className="ambience-stage" ref={ambienceSvg} focusable="false">
+          <path ref={ambienceStrokes} />
+          <path className="ambience-fills" ref={ambienceFills} />
+        </svg>
+      </div>
+      {kind === "stick" && (
+        <div className="dancer-hitbox" ref={hitbox} title="Click him for a trick, or drag him around" />
       )}
-      <svg className="ambience-stage" ref={ambienceSvg} focusable="false">
-        <path ref={ambienceStrokes} />
-        <path className="ambience-fills" ref={ambienceFills} />
-      </svg>
-    </div>
+    </>
   );
 }

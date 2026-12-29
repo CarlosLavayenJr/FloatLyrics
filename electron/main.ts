@@ -1,16 +1,21 @@
 import {
   app,
   BrowserWindow,
+  desktopCapturer,
+  dialog,
   globalShortcut,
   ipcMain,
   nativeImage,
+  powerMonitor,
   screen,
+  session,
   shell,
   type NativeImage,
   type Rectangle
 } from "electron";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import {
@@ -29,6 +34,7 @@ import {
   setWindowsSpotifyVolume
 } from "./windowsSpotify.js";
 import { getTrackInfo, type TrackInfo, type TrackTempoQuery } from "./tempo.js";
+import { getLocalWeather } from "./weather.js";
 
 let mainWindow: BrowserWindow | null = null;
 let spotifyAuthWindow: BrowserWindow | null = null;
@@ -222,7 +228,36 @@ function createWindow() {
   });
 }
 
+// Screen capture requests from the overlay come in two kinds: recording a clip of this window,
+// or hearing the system audio for the dancer (the video track is dropped right away).
+let captureMode: "clip" | "listen" = "clip";
+
+function setUpCapture() {
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      if (captureMode === "clip" && mainWindow) {
+        const sources = await desktopCapturer.getSources({ types: ["window"] });
+        const own = sources.find((source) => source.id === mainWindow?.getMediaSourceId());
+        callback(own ? { video: own } : {});
+        return;
+      }
+      const screens = await desktopCapturer.getSources({ types: ["screen"] });
+      callback(screens[0] ? { video: screens[0], audio: "loopback" } : {});
+    } catch {
+      callback({});
+    }
+  });
+}
+
+function sendPowerState() {
+  mainWindow?.webContents.send("power:on-battery", powerMonitor.isOnBatteryPower());
+}
+
 app.whenReady().then(() => {
+  setUpCapture();
+  powerMonitor.on("on-battery", sendPowerState);
+  powerMonitor.on("on-ac", sendPowerState);
+
   runtimeAppIcon = loadAppIcon();
   if (process.platform === "darwin" && runtimeAppIcon) {
     app.dock?.setIcon(runtimeAppIcon);
@@ -460,6 +495,39 @@ ipcMain.handle("spotify:get-system-playback", async (): Promise<SystemSpotifyPla
   } catch {
     return null;
   }
+});
+
+ipcMain.handle("capture:mode", (_event, mode: unknown) => {
+  captureMode = mode === "listen" ? "listen" : "clip";
+});
+
+ipcMain.handle("power:is-on-battery", () => powerMonitor.isOnBatteryPower());
+
+ipcMain.handle("weather:get", (_event, city: unknown) => (typeof city === "string" ? getLocalWeather(city) : null));
+
+ipcMain.handle("overlay:save-snapshot", async () => {
+  if (!mainWindow) return false;
+  const image = await mainWindow.webContents.capturePage();
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: "Save snapshot",
+    defaultPath: path.join(app.getPath("pictures"), `FloatLyrics ${new Date().toISOString().slice(0, 19).replace(/:/g, ".")}.png`),
+    filters: [{ name: "PNG image", extensions: ["png"] }]
+  });
+  if (canceled || !filePath) return false;
+  await writeFile(filePath, image.toPNG());
+  return true;
+});
+
+ipcMain.handle("overlay:save-clip", async (_event, data: unknown) => {
+  if (!mainWindow || !(data instanceof Uint8Array || data instanceof ArrayBuffer)) return false;
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: "Save clip",
+    defaultPath: path.join(app.getPath("videos"), `FloatLyrics ${new Date().toISOString().slice(0, 19).replace(/:/g, ".")}.webm`),
+    filters: [{ name: "WebM video", extensions: ["webm"] }]
+  });
+  if (canceled || !filePath) return false;
+  await writeFile(filePath, Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data));
+  return true;
 });
 
 ipcMain.handle("music:get-track-info", async (_event, query: unknown): Promise<TrackInfo | null> => {

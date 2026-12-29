@@ -7,6 +7,7 @@
 // the monkey bars across the screen.
 
 import type { SectionKind } from "./lib/sections";
+import type { SceneName } from "./scenery";
 
 export type TrackInfo = {
   title: string;
@@ -24,7 +25,14 @@ export type DanceProfile = {
   travel: Partial<Record<"skate" | "skip" | "bars", number>>;
   /** Moves for parts of the song found in the lyrics: intro, instrumental breaks, outro, chorus. */
   sections: Partial<Record<SectionKind, string>>;
+  outfit: Outfit;
+  /** The backdrop behind him (scenery.ts). */
+  scene: SceneName;
 };
+
+export type HatName = "none" | "cap" | "backwards-cap" | "beanie" | "cowboy" | "bucket";
+export type Outfit = { hat: HatName; glasses: boolean };
+export const hatKinds: Record<HatName, number> = { none: 0, cap: 1, "backwards-cap": 2, beanie: 3, cowboy: 4, bucket: 5 };
 
 type Style = {
   name: string;
@@ -36,6 +44,8 @@ type Style = {
   moves: Record<string, number>;
   travel?: DanceProfile["travel"];
   sections?: DanceProfile["sections"];
+  outfit?: Partial<Outfit>;
+  scene?: SceneName;
 };
 
 type EasterEgg = {
@@ -46,12 +56,14 @@ type EasterEgg = {
   moves?: Record<string, number>;
   travel?: DanceProfile["travel"];
   sections?: DanceProfile["sections"];
+  outfit?: Partial<Outfit>;
 };
 
 // Checked in order; the first style whose genre, artist, or title pattern matches wins.
 export const genreStyles: Style[] = [
   {
     name: "Acoustic version",
+    outfit: { hat: "beanie" },
     sections: { intro: "acoustic-guitar", instrumental: "acoustic-guitar", outro: "acoustic-guitar" },
     genres: /^acoustic$/i,
     titles: /acoustic|unplugged|stripped|mtv live|live session|in session|live from the/i,
@@ -59,6 +71,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Brazilian",
+    scene: "beach",
+    outfit: { glasses: true },
     sections: { instrumental: "capoeira", chorus: "samba" },
     genres: /brazil|samba|bossa|mpb|sertanejo|forr[oó]|pagode|ax[eé]|baile funk|funk carioca/i,
     artists: /jorge ben|s[eé]rgio mendes|gilberto gil|caetano|jo[aã]o gilberto|jobim|anitta|seu jorge|marisa monte|elis regina|ludmilla|tim maia|os mutantes|bebel gilberto|ivete sangalo|pabllo vittar|alceu valen[cç]a|djavan|chico buarque/i,
@@ -67,6 +81,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Celtic",
+    outfit: { hat: "cap" },
     sections: { instrumental: "riverdance", intro: "riverdance" },
     genres: /celtic|irish|scottish|gaelic/i,
     artists: /the pogues|dropkick murphys|flogging molly|the dubliners|clannad|enya|the chieftains|riverdance|celtic woman|the corrs/i,
@@ -83,6 +98,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Indian and Bollywood",
+    outfit: { glasses: true },
     sections: { instrumental: "bhangra", chorus: "bhangra" },
     genres: /indian|bollywood|bhangra|punjabi|desi|tollywood/i,
     artists: /diljit|ap dhillon|sidhu moose|daler mehndi|panjabi mc|honey singh|badshah|guru randhawa|arijit singh|a\.?\s?r\.?\s?rahman|shreya ghoshal|karan aujla|shubh\b/i,
@@ -90,6 +106,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Afrobeats",
+    scene: "beach",
+    outfit: { hat: "bucket", glasses: true },
     sections: { instrumental: "azonto" },
     genres: /african|afro|amapiano|highlife|naija/i,
     artists: /wizkid|burna boy|davido|tems|rema|ayra starr|asake|fireboy|ckay|tyla|mr eazi|yemi alade|fela kuti|tiwa savage|omah lay|kizz daniel/i,
@@ -97,6 +115,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Folk and singer-songwriter",
+    outfit: { hat: "beanie" },
     sections: { intro: "acoustic-guitar", instrumental: "acoustic-guitar", outro: "acoustic-guitar" },
     genres: /folk|singer|songwriter|acoustic/i,
     artists: /jack johnson|ben harper|g\.?\s?love|xavier rudd|donavon frankenreiter|matt costa|alo\b|john mayer|james taylor|cat stevens|yusuf|neil young|bob dylan|paul simon|simon & garfunkel|john denver|joni mitchell|jim croce|mumford|lumineers|bon iver|iron & wine|jos[eé] gonz[aá]lez|damien rice|tracy chapman|nick drake|passenger|vance joy|ben howard|fleet foxes|the head and the heart|noah kahan|gregory alan isakov|ray lamontagne|jason mraz|sufjan stevens|phoebe bridgers|ed sheeran|colbie caillat|kina grannis|tash sultana|dermot kennedy|hozier|zach bryan|the paper kites|of monsters and men|the tallest man on earth|angus & julia stone|novo amor|jack white acoustic/i,
@@ -105,6 +124,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Rock and roll",
+    scene: "stage",
+    outfit: { glasses: true },
     sections: { instrumental: "electric-guitar", chorus: "twist" },
     genres: /rock ?(&|and|n'?) ?roll|rockabilly|oldies|doo.?wop|surf/i,
     artists: /elvis presley|chuck berry|chubby checker|little richard|buddy holly|jerry lee lewis|bill haley|the beach boys|ritchie valens|eddie cochran|the everly brothers|bo diddley|fats domino/i,
@@ -113,6 +134,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Ska",
+    scene: "skatepark",
+    outfit: { hat: "cap" },
     sections: { instrumental: "skank", intro: "skank" },
     genres: /ska\b|two.?tone/i,
     artists: /the specials|madness|reel big fish|sublime|no doubt|the mighty mighty bosstones|streetlight manifesto|less than jake|the selecter|operation ivy/i,
@@ -121,6 +144,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Punk",
+    scene: "skatepark",
+    outfit: { hat: "beanie" },
     sections: { intro: "pogo", instrumental: "guitar-solo", chorus: "pogo" },
     genres: /punk|hardcore|emo|pop.?punk|grunge/i,
     artists: /ramones|sex pistols|the clash|green day|blink-?182|sum 41|the offspring|bad religion|nofx|rancid|misfits|my chemical romance|paramore|fall out boy|the descendents|idles|turnstile/i,
@@ -129,6 +154,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Metal",
+    scene: "stage",
     sections: { intro: "electric-guitar", instrumental: "guitar-solo", outro: "guitar-solo", chorus: "headbang" },
     genres: /metal|djent|thrash/i,
     artists: /metallica|slayer|iron maiden|megadeth|slipknot|system of a down|pantera|black sabbath|judas priest|motörhead|motorhead|\btool\b|lamb of god|gojira|mastodon|korn|rammstein|avenged sevenfold|disturbed|sepultura|\bdio\b|ghost|bring me the horizon|trivium|machine head|deftones/i,
@@ -137,6 +163,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Rock",
+    scene: "stage",
+    outfit: { hat: "cap" },
     sections: { intro: "electric-guitar", instrumental: "guitar-solo", outro: "guitar-solo" },
     genres: /rock|alternative|indie/i,
     moves: { "electric-guitar": 5, headbang: 4, "air-drums": 3, "air-guitar": 2, hype: 2, pogo: 1 },
@@ -144,6 +172,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Hip-hop",
+    scene: "city",
+    outfit: { hat: "backwards-cap" },
     sections: { intro: "head-bop", instrumental: "breakdance" },
     genres: /rap|hip.?hop|trap|drill|grime/i,
     moves: {
@@ -162,18 +192,24 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Electronic",
+    scene: "stage",
+    outfit: { glasses: true },
     sections: { intro: "dj-scratch", instrumental: "drop", outro: "dj-scratch" },
     genres: /electro|dance|house|techno|edm|trance|drum|dubstep|club|garage|hardstyle/i,
     moves: { shuffle: 5, "fist-pump": 4, "arm-wave": 3, "dj-scratch": 3, hype: 3, robot: 2, "running-man": 2, floss: 2 }
   },
   {
     name: "K-pop",
+    scene: "stage",
+    outfit: { hat: "bucket" },
     sections: { instrumental: "arm-wave", chorus: "hand-heart" },
     genres: /k-?pop|j-?pop|asian/i,
     moves: { "hand-heart": 5, "arm-wave": 3, gangnam: 3, floss: 2, disco: 2, clap: 2 }
   },
   {
     name: "Salsa and tropical",
+    scene: "beach",
+    outfit: { glasses: true },
     sections: { instrumental: "salsa" },
     genres: /salsa|mambo|merengue|tropical|son cubano|timba/i,
     artists: /celia cruz|marc anthony|h[eé]ctor lavoe|tito puente|gloria estefan|buena vista|willie col[oó]n|rub[eé]n blades|la sonora/i,
@@ -181,6 +217,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Bachata",
+    scene: "beach",
     sections: { instrumental: "bachata" },
     genres: /bachata/i,
     artists: /romeo santos|aventura|prince royce|juan luis guerra|xtreme/i,
@@ -188,24 +225,32 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Latin",
+    scene: "beach",
+    outfit: { glasses: true },
     sections: { instrumental: "salsa" },
     genres: /latin|reggaeton|cumbia|mexican|urbano|dembow/i,
     moves: { macarena: 3, bachata: 3, salsa: 2, sway: 3, clap: 2, "two-step": 2, hype: 1 }
   },
   {
     name: "R&B and funk",
+    scene: "city",
+    outfit: { glasses: true },
     sections: { instrumental: "moonwalk" },
     genres: /r&b|rnb|soul|funk|motown|neo.?soul/i,
     moves: { "two-step": 4, moonwalk: 3, carlton: 3, disco: 2, sway: 2, vogue: 1, "arm-wave": 1 }
   },
   {
     name: "Disco",
+    scene: "stage",
+    outfit: { glasses: true },
     sections: { instrumental: "vogue", chorus: "disco" },
     genres: /disco|boogie|nu.?disco/i,
     moves: { disco: 6, vogue: 3, "two-step": 2, "hand-heart": 1, moonwalk: 2 }
   },
   {
     name: "Country",
+    scene: "none",
+    outfit: { hat: "cowboy" },
     sections: { intro: "acoustic-guitar", instrumental: "acoustic-guitar", chorus: "line-dance" },
     genres: /country|bluegrass|americana|honky/i,
     moves: { "line-dance": 6, "acoustic-guitar": 4, "two-step": 3, clap: 3, sway: 2 },
@@ -226,6 +271,8 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Reggae",
+    scene: "beach",
+    outfit: { hat: "bucket" },
     sections: { instrumental: "skank" },
     genres: /reggae|dancehall|dub\b|roots/i,
     artists: /bob marley|peter tosh|jimmy cliff|toots|burning spear|damian marley|ub40|sean paul|shaggy|chronixx|protoje|steel pulse|koffee|skip marley|stick figure|rebelution|slightly stoopid/i,
@@ -233,6 +280,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Kids",
+    outfit: { hat: "cap" },
     sections: { chorus: "chicken-dance" },
     genres: /kids|children/i,
     moves: { "chicken-dance": 4, ymca: 3, macarena: 3, clap: 3, floss: 3, sprinkler: 2 },
@@ -240,6 +288,7 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Pop",
+    scene: "stage",
     sections: { instrumental: "two-step" },
     genres: /pop/i,
     moves: { disco: 3, clap: 3, "hand-heart": 2, "two-step": 2, sprinkler: 2, floss: 2, vogue: 1, ymca: 1, macarena: 1 }
@@ -321,13 +370,15 @@ export const easterEggs: EasterEgg[] = [
     title: /^superman$/i,
     artist: /goldfinger/i,
     moves: { skate: 10 },
-    travel: { skate: 10, skip: 0, bars: 0 }
+    travel: { skate: 10, skip: 0, bars: 0 },
+    outfit: { hat: "cap" }
   },
   {
     name: "Tony Hawk mode",
     title: /^guerrilla radio$|^police truck$|^when worlds collide$|^no cigar$/i,
     moves: { skate: 10 },
-    travel: { skate: 10, skip: 0, bars: 0 }
+    travel: { skate: 10, skip: 0, bars: 0 },
+    outfit: { hat: "cap" }
   },
   { name: "Capoeira", title: /parana[uê]|capoeira|berimbau/i, signature: "capoeira" },
   {
@@ -376,7 +427,7 @@ function describe(moves: Record<string, number>) {
 }
 
 export function getDanceProfile(track: TrackInfo | null): DanceProfile {
-  if (!track) return { key: "default", label: "", weights: {}, travel: {}, sections: {} };
+  if (!track) return { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none", glasses: false }, scene: "none" };
 
   const style = genreStyles.find((candidate) =>
     track.genres.some((genre) => candidate.genres.test(genre)) ||
@@ -392,6 +443,7 @@ export function getDanceProfile(track: TrackInfo | null): DanceProfile {
   const weights = { ...style?.moves, ...egg?.moves };
   const travel = { ...style?.travel, ...egg?.travel };
   const sections = { ...style?.sections, ...egg?.sections };
+  const outfit: Outfit = { hat: "none", glasses: false, ...style?.outfit, ...egg?.outfit };
   const label = egg
     ? `Easter egg: ${egg.name}`
     : style
@@ -403,6 +455,8 @@ export function getDanceProfile(track: TrackInfo | null): DanceProfile {
     weights,
     signature: egg?.signature,
     travel,
-    sections
+    sections,
+    outfit,
+    scene: style?.scene ?? "none"
   };
 }

@@ -11,9 +11,16 @@ export type WeatherView = {
   lyric: string;
   /** Natural wind, so rain slants with a gust. */
   wind: number;
+  /** Effects that stay on quietly in the background (the real weather outside). */
+  ambient?: Effect[];
+  /** Lyric-driven effects switched off in settings. */
+  lyricsOff?: boolean;
 };
 
-type Effect =
+export type Effect =
+  | "clouds"
+  | "fog"
+  | "ufo"
   | "rain"
   | "rainbow"
   | "storm"
@@ -36,6 +43,9 @@ type Effect =
  * Add a word or stem here to teach him a new one.
  */
 export const lyricTriggers: Array<{ effect: Effect; words: RegExp }> = [
+  { effect: "ufo", words: /\b(ufos?|aliens?|outer space|spaceships?|flying saucers?|abduct\w*|martians?)\b/i },
+  { effect: "clouds", words: /\b(clouds?|cloudy|overcast)\b/i },
+  { effect: "fog", words: /\b(fog\w*|mist\w*|haze|hazy|smoke)\b/i },
   { effect: "storm", words: /\b(storm\w*|thunder\w*|lightning|hurricanes?|tornado\w*|tempest)\b/i },
   { effect: "rainbow", words: /\brainbows?\b/i },
   { effect: "rain", words: /\b(rain(?!bow)\w*|drizzl\w*|showers?|downpour\w*|umbrellas?|pouring)\b/i },
@@ -105,20 +115,25 @@ export function createLyricWeather(random: () => number = Math.random) {
     update(now: number, view: WeatherView) {
       const deltaMs = lastNow === null ? 16 : Math.min(100, now - lastNow);
       lastNow = now;
-      if (view.lyric !== lastLyric) {
-        lastLyric = view.lyric;
-        matched = lyricTriggers.filter((trigger) => trigger.words.test(view.lyric)).map((trigger) => trigger.effect);
+      const lyric = view.lyricsOff ? "" : view.lyric;
+      if (lyric !== lastLyric) {
+        lastLyric = lyric;
+        matched = lyricTriggers.filter((trigger) => trigger.words.test(lyric)).map((trigger) => trigger.effect);
       }
       for (const effect of matched) lastSeen.set(effect, now);
       if (matched.includes("storm")) lastSeen.set("rain", now);
+      const ambient = new Set(view.ambient ?? []);
+      if (ambient.has("storm")) ambient.add("rain");
 
-      // Each effect eases towards on while its word is recent, then fades out.
+      // Each effect eases towards on while its word is recent (or the real weather calls for
+      // it, more gently), then fades out.
       const intensity = (effect: Effect) => {
         const seen = lastSeen.get(effect);
-        const wanted = seen !== undefined && now - seen < lingerMs ? 1 : 0;
+        const sung = seen !== undefined && now - seen < lingerMs;
+        const wanted = sung ? 1 : ambient.has(effect) ? 0.5 : 0;
         const current = level.get(effect) ?? 0;
         const step = deltaMs / (wanted ? fadeInMs : fadeOutMs);
-        const next = wanted ? Math.min(1, current + step) : Math.max(0, current - step);
+        const next = current < wanted ? Math.min(wanted, current + step) : Math.max(wanted, current - step);
         level.set(effect, next);
         return next;
       };
@@ -346,7 +361,56 @@ export function createLyricWeather(random: () => number = Math.random) {
         strokes.push(twinkle(sparkle.x, sparkle.y, sparkle.size * Math.sin(Math.PI * t)));
       }
 
-      return { strokes: strokes.join(" "), fills: fills.join(" "), back: back.join(" "), wind };
+      // Clouds drifting across the top, fog banks along the floor.
+      const cloudy = intensity("clouds");
+      if (cloudy > 0) {
+        for (let cloud = 0; cloud < 3; cloud += 1) {
+          const x = ((now * 0.008 + cloud * view.width * 0.4) % (view.width + 120)) - 60;
+          const y = 18 + cloud * 14;
+          const size = (14 + cloud * 4) * (0.6 + 0.4 * cloudy);
+          back.push(
+            `M${f(x - size)} ${f(y)} A${f(size * 0.5)} ${f(size * 0.45)} 0 0 1 ${f(x - size * 0.2)} ${f(y - size * 0.3)} ` +
+            `A${f(size * 0.6)} ${f(size * 0.55)} 0 0 1 ${f(x + size * 0.6)} ${f(y - size * 0.15)} A${f(size * 0.4)} ${f(size * 0.4)} 0 0 1 ${f(x + size)} ${f(y)} Z`
+          );
+        }
+      }
+      const foggy = intensity("fog");
+      if (foggy > 0) {
+        for (let bank = 0; bank < 3; bank += 1) {
+          const points: string[] = [];
+          for (let x = -20; x <= view.width + 20; x += 24) {
+            points.push(`${f(x + Math.sin(now * 0.0006 + bank) * 20)} ${f(floor - 6 - bank * 9 + Math.sin(x * 0.03 + now * 0.001 + bank) * 3)}`);
+          }
+          back.push(`M${points.join(" L")}`);
+        }
+      }
+
+      // A UFO hovers over him and beams him up a little.
+      const ufo = intensity("ufo");
+      let beam = 0;
+      if (ufo > 0 && view.head) {
+        const x = view.head.x + Math.sin(now * 0.0015) * 12;
+        const y = 18 + (1 - ufo) * -40;
+        strokes.push(
+          `M${f(x - 18)} ${f(y)} Q${f(x)} ${f(y + 8)} ${f(x + 18)} ${f(y)} Q${f(x)} ${f(y - 6)} ${f(x - 18)} ${f(y)}`,
+          `M${f(x - 7)} ${f(y - 3)} Q${f(x)} ${f(y - 13)} ${f(x + 7)} ${f(y - 3)}`
+        );
+        if (ufo > 0.7) {
+          beam = (ufo - 0.7) / 0.3;
+          back.push(`M${f(x - 6)} ${f(y + 4)} L${f(x - 26)} ${f(floor)} M${f(x + 6)} ${f(y + 4)} L${f(x + 26)} ${f(floor)}`);
+        }
+      }
+
+      // Now and then a shark fin cruises through the waves.
+      if (sea > 0.5) {
+        const lap = (now * 0.06) % (view.width * 3);
+        if (lap < view.width + 40) {
+          const x = view.width + 20 - lap;
+          strokes.push(`M${f(x - 7)} ${f(floor - 4)} L${f(x + 2)} ${f(floor - 16)} Q${f(x + 4)} ${f(floor - 8)} ${f(x + 8)} ${f(floor - 4)}`);
+        }
+      }
+
+      return { strokes: strokes.join(" "), fills: fills.join(" "), back: back.join(" "), wind, beam };
     }
   };
 }

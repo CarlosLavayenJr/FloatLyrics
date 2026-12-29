@@ -1,4 +1,5 @@
-import { createLyricWeather } from "./lyricWeather";
+import { createLyricWeather, type Effect } from "./lyricWeather";
+import { drawScenery, type SceneryView } from "./scenery";
 
 // Random little things that happen around the dancer: gusts of wind, birds, a butterfly,
 // a paper plane, and music notes drifting off the headphones. Everything is drawn into two
@@ -18,6 +19,14 @@ export type AmbienceView = {
   sparks?: { x: number; y: number } | null;
   /** The words being sung right now; they can set the weather (see lyricWeather.ts). */
   lyric?: string;
+  /** Settings: what's allowed to happen, and how often (chaos 0.6..1.4). */
+  passersBy?: boolean;
+  lyricWeather?: boolean;
+  chaos?: number;
+  /** Real weather outside, shown quietly in the background. */
+  ambientWeather?: Effect[];
+  /** Backdrop, crowd, and sky (null when scenery is off). */
+  scenery?: Omit<SceneryView, "width" | "floorY"> | null;
 };
 
 export type AmbienceFrame = {
@@ -27,6 +36,8 @@ export type AmbienceFrame = {
   backStrokes: string;
   /** Something worth watching, so he can turn his head to follow it. */
   lookAt: number | null;
+  /** A UFO beam lifting him, 0..1. */
+  beam: number;
   /** Signed wind strength along the screen's x axis, -1..1. */
   wind: number;
 };
@@ -547,10 +558,14 @@ export function createAmbience(random: Random = Math.random) {
   return {
     update(now: number, view: AmbienceView): AmbienceFrame {
       if (nextEventAt === null) nextEventAt = now + between(random, firstEventDelay);
-      if (!event && now >= nextEventAt) event = pickEvent(random, now, view);
+      if (!event && now >= nextEventAt) {
+        event = pickEvent(random, now, view);
+        if (event.kind === "passer" && view.passersBy === false) event = null;
+        if (!event) nextEventAt = now + between(random, eventGap) / (view.chaos ?? 1);
+      }
       if (event && isDone(event, now, view)) {
         event = null;
-        nextEventAt = now + between(random, eventGap);
+        nextEventAt = now + between(random, eventGap) / (view.chaos ?? 1);
       }
 
       const out = { strokes: [] as string[], fills: [] as string[], back: [] as string[] };
@@ -634,12 +649,15 @@ export function createAmbience(random: Random = Math.random) {
         out.strokes.push(`M${f(x)} ${f(y)} L${f(x - spark.vx * 28)} ${f(y - (spark.vy + 0.0008 * age) * 28)}`);
       }
 
+      if (view.scenery) out.back.push(drawScenery({ ...view.scenery, width: view.width, floorY: view.floorY }, now));
       const scene = weather.update(now, {
         width: view.width,
         height: view.height,
         floorY: view.floorY,
         head: view.head,
         lyric: view.lyric ?? "",
+        lyricsOff: view.lyricWeather === false,
+        ambient: view.ambientWeather,
         wind
       });
       out.strokes.push(scene.strokes);
@@ -647,7 +665,14 @@ export function createAmbience(random: Random = Math.random) {
       out.back.push(scene.back);
       wind = Math.max(-1, Math.min(1, wind + scene.wind));
 
-      return { strokes: out.strokes.join(" "), fills: out.fills.join(" "), backStrokes: out.back.join(" "), lookAt, wind };
+      return {
+        strokes: out.strokes.join(" "),
+        fills: out.fills.join(" "),
+        backStrokes: out.back.join(" "),
+        lookAt,
+        wind,
+        beam: scene.beam
+      };
     }
   };
 }
