@@ -25,7 +25,11 @@ export type BuddySettings = {
   /** Mirror the real weather where you are. */
   localWeather: boolean;
   city: string;
+  /** "auto" picks a hat for the genre and weather; otherwise always wear this one. */
+  hat: "auto" | "none" | "cap" | "backwards-cap" | "beanie" | "cowboy" | "bucket";
 };
+
+export const hatChoices: Array<BuddySettings["hat"]> = ["auto", "none", "cap", "backwards-cap", "beanie", "cowboy", "bucket"];
 
 export const defaultBuddySettings: BuddySettings = {
   activities: true,
@@ -39,7 +43,8 @@ export const defaultBuddySettings: BuddySettings = {
   chaos: 50,
   listen: false,
   localWeather: false,
-  city: ""
+  city: "",
+  hat: "auto"
 };
 
 export const buddySettingsStorageKey = "floatlyrics.buddy-settings.v1";
@@ -56,6 +61,7 @@ export function sanitizeBuddySettings(value: unknown): BuddySettings {
   }
   settings.chaos = Math.min(100, Math.max(0, Math.round(settings.chaos)));
   settings.city = settings.city.slice(0, 80);
+  if (!hatChoices.includes(settings.hat)) settings.hat = "auto";
   return settings;
 }
 

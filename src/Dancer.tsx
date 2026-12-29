@@ -299,6 +299,7 @@ export default function Dancer({
     let drag: { x: number; y: number; pointerId: number; moved: boolean; startX: number; startY: number } | null = null;
     let fall: { lift: number; speed: number } | null = null;
     let lastWaveAt = 0;
+    let lastYawnAt = performance.now();
     let figureBox = { x: 0, top: 0, width: 0, height: 0 };
 
     function startAction(name: ActionName, now = performance.now()) {
@@ -572,6 +573,7 @@ export default function Dancer({
         let glasses = outfit.glasses;
         if (outside.current?.snowy) hat = hatKinds.beanie;
         if (outside.current?.sunny) glasses = true;
+        if (current.hat !== "auto") hat = hatKinds[current.hat];
         target.hatKind = hat;
         target.glasses = glasses ? 1 : 0;
       }
@@ -657,6 +659,9 @@ export default function Dancer({
       const { grid: songGrid, playback: currentPlayback, settings: current, lyricLine: line } = live.current;
       const progressMs = getProgressMs(deltaMs);
       const isDancing = Boolean(currentPlayback?.is_playing) && progressMs !== null;
+      const sectionNowForEnergy = progressMs === null || live.current.sections.length === 0
+        ? undefined
+        : getSectionAt(live.current.sections, progressMs);
       const seed = currentPlayback ? `${currentPlayback.title}|${currentPlayback.artist}` : "idle";
 
       // Hearing the music: real loudness, and the tempo when Deezer didn't have one.
@@ -666,7 +671,10 @@ export default function Dancer({
       const loudness = heard ? heard.energy() : null;
       const chaos = chaosFactor(current);
       const boosted = now < boostUntil ? 1.25 : 1;
-      const danceEnergy = (loudness === null ? 1 : 0.6 + 0.6 * loudness) * (0.75 + 0.25 * chaos) * boosted;
+      // Without hearing the music, the song's structure stands in for loudness.
+      const sectionLoudness: Record<SectionKind, number> = { intro: 0.82, verse: 0.95, chorus: 1.1, instrumental: 1.15, outro: 0.85 };
+      const structureEnergy = sectionNowForEnergy ? sectionLoudness[sectionNowForEnergy] : 1;
+      const danceEnergy = (loudness === null ? structureEnergy : 0.6 + 0.6 * loudness) * (0.75 + 0.25 * chaos) * boosted;
 
       const targetEnergy = (isDancing ? 1 : 0.22) * (reducedMotion ? 0.3 : 1);
       energy += (targetEnergy - energy) * Math.min(1, deltaMs / 400);
@@ -712,6 +720,12 @@ export default function Dancer({
       if (isDancing && currentPlayback && progressMs !== null && currentPlayback.duration_ms - progressMs < 3200 && bowedFor !== seed) {
         bowedFor = seed;
         startAction("bow", now);
+      }
+      // Late-night sessions: the odd yawn mid-dance.
+      const hour = new Date().getHours();
+      if (isDancing && current.timeOfDay && hour < 5 && !action && now - lastYawnAt > 90000 && Math.random() < 0.002) {
+        lastYawnAt = now;
+        startAction("yawn", now);
       }
       wasDancing = isDancing;
       if (isDancing) stats.addListen(deltaMs);

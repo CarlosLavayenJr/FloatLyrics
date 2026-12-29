@@ -223,7 +223,7 @@ export function getRestingPose(pausedSeconds: number, timeSeconds: number): Pose
 // One-off actions: reactions and things you ask for.
 
 export type ActionName =
-  | "wake" | "new-song" | "shrug" | "bow" | "high-five" | "kickflip" | "cartwheel" | "jump" | "wave" | "flail" | "land";
+  | "wake" | "new-song" | "shrug" | "bow" | "high-five" | "kickflip" | "cartwheel" | "jump" | "wave" | "flail" | "land" | "yawn";
 
 export const actionSeconds: Record<ActionName, number> = {
   wake: 1.3,
@@ -236,7 +236,8 @@ export const actionSeconds: Record<ActionName, number> = {
   jump: 1.1,
   wave: 1.6,
   flail: 1e9,
-  land: 0.7
+  land: 0.7,
+  yawn: 2.4
 };
 
 /** Pose for an action `seconds` in; blends in and out of the dance underneath. */
@@ -328,6 +329,20 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
         headTilt: 0.3 * Math.sin(seconds * 7),
         mouthShow: 1,
         mouthOpen: 0.8
+      };
+      break;
+    }
+    case "yawn": {
+      const stretch = Math.sin(Math.PI * u);
+      act = {
+        ...act,
+        leftArm: lerp(base.leftArm, 2.9, stretch),
+        rightArm: lerp(base.rightArm, 2.9, stretch),
+        leftElbow: 0.2,
+        rightElbow: 0.2,
+        headNod: -0.5 * stretch,
+        mouthShow: 1,
+        mouthOpen: stretch
       };
       break;
     }

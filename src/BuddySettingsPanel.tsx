@@ -1,6 +1,6 @@
 import { Camera, Film, X } from "lucide-react";
 import type { CSSProperties } from "react";
-import type { BuddySettings } from "./buddySettings";
+import { hatChoices, type BuddySettings } from "./buddySettings";
 
 type BuddySettingsPanelProps = {
   settings: BuddySettings;
@@ -78,6 +78,19 @@ export default function BuddySettingsPanel({
           </label>
         ))}
       </div>
+
+      {settings.outfits && (
+        <label className="buddy-hat">
+          <span>Hat</span>
+          <select value={settings.hat} onChange={(event) => onChange({ hat: event.target.value as BuddySettings["hat"] })}>
+            {hatChoices.map((hat) => (
+              <option key={hat} value={hat}>
+                {hat === "auto" ? "Auto (suits the song)" : hat.replace("-", " ")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className="buddy-section">
         <label className="buddy-toggle" title="Uses macOS Screen Recording access to hear the system audio; nothing is recorded or sent anywhere">
