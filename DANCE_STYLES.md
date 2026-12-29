@@ -127,17 +127,18 @@ the effect fades in and lingers about seven seconds.
 
 | Effect | Words |
 | --- | --- |
-| storm | `\b(storms?\|stormy\|thunder\|lightning\|hurricane\|tornado)\b` |
-| rain | `\b(rain\|raining\|rainy\|rains\|rained\|drizzle\|showers?\|downpour\|umbrella)\b` |
-| snow | `\b(snow\|snowing\|snowflakes?\|blizzard\|winter\|frozen\|freezing)\b` |
-| hearts | `\b(love\|lovin'?\|heart\|hearts\|kiss\|kisses\|valentine)\b` |
-| money | `\b(money\|cash\|dollars?\|bills\|racks\|bands\|millionaire\|paid\|benjamins)\b` |
-| stars | `\b(stars?\|starlight\|starry\|galaxy\|constellations?\|shooting star)\b` |
-| sun | `\b(sun\|sunshine\|sunny\|sunlight\|sunrise\|sunset\|summertime)\b` |
-| moon | `\b(moon\|moonlight\|moonlit\|full moon)\b` |
-| fire | `\b(fire\|fires\|burn\|burning\|burns\|flames?\|blaze\|blazing\|inferno)\b` |
-| petals | `\b(flowers?\|roses?\|petals?\|bloom\|blooming\|blossoms?\|daisy\|daisies\|tulips?)\b` |
-| bubbles | `\b(bubbles?\|bubbly\|champagne)\b` |
+| storm | `\b(storm\w*\|thunder\w*\|lightning\|hurricanes?\|tornado\w*\|tempest)\b` |
+| rainbow | `\brainbows?\b` |
+| rain | `\b(rain(?!bow)\w*\|drizzl\w*\|showers?\|downpour\w*\|umbrellas?\|pouring)\b` |
+| snow | `\b(snow\w*\|blizzard\w*\|winter\w*\|frozen\|freez\w*\|frost\w*\|sleet)\b` |
+| hearts | `\b(lov(e\|es\|ed\|er\|ers\|ing\|in'?\|ely)\|heart\w*\|kiss\w*\|valentines?\|sweetheart)\b` |
+| money | `\b(money\|cash\|dollars?\|bills\|racks\|bands\|millionaires?\|billionaires?\|paid\|benjamins\|stacks)\b` |
+| stars | `\b(stars?\|star(light\|lit\|ry\|dust\|shine\|burst\|gaz\w*)\|galax\w*\|constellations?\|shooting stars?)\b` |
+| sun | `\b(sun(?!day\|g\b\|k\b\|dae)\w*\|summertime)\b` |
+| moon | `\bmoon\w*\b` |
+| fire | `\b(\w*fire(?!fly\|flies)\w*\|burn\w*\|flam(e\|es\|ing)\|blaz\w*\|inferno)\b` |
+| petals | `\b(flowers?\w*\|roses\|petals?\|bloom\w*\|blossom\w*\|dais(y\|ies)\|tulips?\|lilies\|lily)\b` |
+| bubbles | `\b(bubbl\w*\|champagne)\b` |
 | balloons | `\b(balloons?\|float away\|up up and away)\b` |
-| waves | `\b(ocean\|oceans\|sea\|waves\|tide\|beach\|shore\|surf\|surfing)\b` |
-| sparkle | `\b(diamonds?\|sparkle\|sparkling\|shine\|shining\|shiny\|glitter\|gold\|golden)\b` |
+| waves | `\b(ocean\w*\|seas?\|sea(side\|shore\|shell\w*)\|waves\|tides?\|beach\w*\|shore\w*\|surf\w*)\b` |
+| sparkle | `\b(diamonds?\|sparkl\w*\|shin(e\|es\|ing\|y)\|glitter\w*\|gold\w*\|glow\w*)\b` |

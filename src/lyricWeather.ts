@@ -15,6 +15,7 @@ export type WeatherView = {
 
 type Effect =
   | "rain"
+  | "rainbow"
   | "storm"
   | "snow"
   | "hearts"
@@ -29,22 +30,27 @@ type Effect =
   | "waves"
   | "sparkle";
 
-/** Which words bring which effect. Add a word here to teach him a new one. */
+/**
+ * Which words bring which effect. Patterns match word stems, so "raindrops", "moonbeam", or
+ * "sunbeams" all count, with guards against near misses like "sung", "start", or "season".
+ * Add a word or stem here to teach him a new one.
+ */
 export const lyricTriggers: Array<{ effect: Effect; words: RegExp }> = [
-  { effect: "storm", words: /\b(storms?|stormy|thunder|lightning|hurricane|tornado)\b/i },
-  { effect: "rain", words: /\b(rain|raining|rainy|rains|rained|drizzle|showers?|downpour|umbrella)\b/i },
-  { effect: "snow", words: /\b(snow|snowing|snowflakes?|blizzard|winter|frozen|freezing)\b/i },
-  { effect: "hearts", words: /\b(love|lovin'?|heart|hearts|kiss|kisses|valentine)\b/i },
-  { effect: "money", words: /\b(money|cash|dollars?|bills|racks|bands|millionaire|paid|benjamins)\b/i },
-  { effect: "stars", words: /\b(stars?|starlight|starry|galaxy|constellations?|shooting star)\b/i },
-  { effect: "sun", words: /\b(sun|sunshine|sunny|sunlight|sunrise|sunset|summertime)\b/i },
-  { effect: "moon", words: /\b(moon|moonlight|moonlit|full moon)\b/i },
-  { effect: "fire", words: /\b(fire|fires|burn|burning|burns|flames?|blaze|blazing|inferno)\b/i },
-  { effect: "petals", words: /\b(flowers?|roses?|petals?|bloom|blooming|blossoms?|daisy|daisies|tulips?)\b/i },
-  { effect: "bubbles", words: /\b(bubbles?|bubbly|champagne)\b/i },
+  { effect: "storm", words: /\b(storm\w*|thunder\w*|lightning|hurricanes?|tornado\w*|tempest)\b/i },
+  { effect: "rainbow", words: /\brainbows?\b/i },
+  { effect: "rain", words: /\b(rain(?!bow)\w*|drizzl\w*|showers?|downpour\w*|umbrellas?|pouring)\b/i },
+  { effect: "snow", words: /\b(snow\w*|blizzard\w*|winter\w*|frozen|freez\w*|frost\w*|sleet)\b/i },
+  { effect: "hearts", words: /\b(lov(e|es|ed|er|ers|ing|in'?|ely)|heart\w*|kiss\w*|valentines?|sweetheart)\b/i },
+  { effect: "money", words: /\b(money|cash|dollars?|bills|racks|bands|millionaires?|billionaires?|paid|benjamins|stacks)\b/i },
+  { effect: "stars", words: /\b(stars?|star(light|lit|ry|dust|shine|burst|gaz\w*)|galax\w*|constellations?|shooting stars?)\b/i },
+  { effect: "sun", words: /\b(sun(?!day|g\b|k\b|dae)\w*|summertime)\b/i },
+  { effect: "moon", words: /\bmoon\w*\b/i },
+  { effect: "fire", words: /\b(\w*fire(?!fly|flies)\w*|burn\w*|flam(e|es|ing)|blaz\w*|inferno)\b/i },
+  { effect: "petals", words: /\b(flowers?\w*|roses|petals?|bloom\w*|blossom\w*|dais(y|ies)|tulips?|lilies|lily)\b/i },
+  { effect: "bubbles", words: /\b(bubbl\w*|champagne)\b/i },
   { effect: "balloons", words: /\b(balloons?|float away|up up and away)\b/i },
-  { effect: "waves", words: /\b(ocean|oceans|sea|waves|tide|beach|shore|surf|surfing)\b/i },
-  { effect: "sparkle", words: /\b(diamonds?|sparkle|sparkling|shine|shining|shiny|glitter|gold|golden)\b/i }
+  { effect: "waves", words: /\b(ocean\w*|seas?|sea(side|shore|shell\w*)|waves|tides?|beach\w*|shore\w*|surf\w*)\b/i },
+  { effect: "sparkle", words: /\b(diamonds?|sparkl\w*|shin(e|es|ing|y)|glitter\w*|gold\w*|glow\w*)\b/i }
 ];
 
 type Drop = { x: number; y: number; speed: number };
@@ -232,6 +238,23 @@ export function createLyricWeather(random: () => number = Math.random) {
           const angle = now * 0.0004 + (Math.PI * 2 * ray) / 8;
           const length = (6 + 2 * Math.sin(now * 0.004 + ray)) * sun;
           back.push(`M${f(x + Math.cos(angle) * (radius + 3))} ${f(y + Math.sin(angle) * (radius + 3))} L${f(x + Math.cos(angle) * (radius + 3 + length))} ${f(y + Math.sin(angle) * (radius + 3 + length))}`);
+        }
+      }
+
+      // Rainbow: an arc across the sky behind him.
+      const rainbow = intensity("rainbow");
+      if (rainbow > 0) {
+        const centerX = view.width / 2;
+        for (let band = 0; band < 3; band += 1) {
+          const radius = (Math.min(view.width * 0.42, floor * 1.2) - band * 6) * (0.85 + 0.15 * rainbow);
+          const sweep = Math.PI * rainbow;
+          const start = Math.PI + (Math.PI - sweep) / 2;
+          const points: string[] = [];
+          for (let step = 0; step <= 24; step += 1) {
+            const angle = start + (sweep * step) / 24;
+            points.push(`${f(centerX + Math.cos(angle) * radius)} ${f(floor + Math.sin(angle) * radius)}`);
+          }
+          back.push(`M${points.join(" L")}`);
         }
       }
 

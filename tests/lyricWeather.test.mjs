@@ -24,7 +24,24 @@ test("the words being sung set the weather", () => {
   assert.ok(run("let it snow").strokes.length > 50, "snow falls");
   assert.ok(run("here comes the sun").back.length > 50, "the sun comes out");
   assert.equal(run("waiting for the train").strokes, "", "train is not rain");
+  assert.ok(run("raindrops keep falling on my head").strokes.length > 200, "raindrops are rain");
+  assert.equal(run("somewhere over the rainbow").strokes, "", "a rainbow brings no rain");
+  assert.ok(run("somewhere over the rainbow").back.length > 100, "but it does bring a rainbow");
   assert.equal(run("nothing special here").back, "");
+});
+
+test("word stems count, near misses do not", () => {
+  const effectsFor = (lyric) => lyricTriggers.filter((trigger) => trigger.words.test(lyric)).map((trigger) => trigger.effect);
+  assert.deepEqual(effectsFor("raindrops"), ["rain"]);
+  assert.deepEqual(effectsFor("dancing in the moonbeams"), ["moon"]);
+  assert.deepEqual(effectsFor("a sunny day"), ["sun"]);
+  assert.deepEqual(effectsFor("moonlight"), ["moon"]);
+  assert.deepEqual(effectsFor("starlit sky"), ["stars"]);
+  assert.deepEqual(effectsFor("snowflakes falling"), ["snow"]);
+  assert.deepEqual(effectsFor("wildfire"), ["fire"]);
+  for (const miss of ["we sung that song on sunday", "let's start again", "this season", "searching", "staring at the wall", "my brain hurts", "fireflies"]) {
+    assert.deepEqual(effectsFor(miss), [], miss);
+  }
 });
 
 test("a storm brings wind and its effects fade once the word has passed", () => {
