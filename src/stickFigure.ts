@@ -8,11 +8,9 @@ import type { SectionKind } from "./lib/sections";
 import {
   phraseBeats,
   envelopeBeats,
-  headphonesOnChance,
   smoothStep,
   lerp,
   blendPoses,
-  hashString,
   restPose
 } from "./figure/core";
 import type { Pose, Travel, MoveContext } from "./figure/core";
@@ -162,28 +160,6 @@ export function sectionTakesOver(profile: DanceProfile, section: SectionKind | u
   return Boolean(section && section !== "verse" && section !== "chorus" && profile.sections[section]);
 }
 
-function wantsHeadphones(seed: string, phrase: number, bpm: number, travels: boolean, profile: DanceProfile) {
-  if (!travels && pickMove(seed, phrase, bpm, profile).needsHeadphones) return true;
-  return (hashString(`${seed}:headphones:${phrase}`) % 100) / 100 < headphonesOnChance;
-}
-
-/** Headphones come on and off between moves; the swap happens in the first beat of a phrase. */
-export function getPhraseHeadphones(
-  seed: string,
-  beat: number,
-  bpm: number,
-  isTravelPhrase: (phrase: number) => boolean,
-  profile: DanceProfile = defaultProfile
-) {
-  const { phrase, phraseBeat } = getContext(seed, beat);
-  const previous = wantsHeadphones(seed, phrase - 1, bpm, isTravelPhrase(phrase - 1), profile) ? 1 : 0;
-  const current = wantsHeadphones(seed, phrase, bpm, isTravelPhrase(phrase), profile) ? 1 : 0;
-  if (previous === current) return { worn: current, reach: 0 };
-
-  const progress = smoothStep((phraseBeat - 0.15) / 1.1);
-  const reach = progress > 0 && progress < 1 ? Math.min(1, Math.min(progress, 1 - progress) * 5) : 0;
-  return { worn: lerp(previous, current, progress), reach };
-}
 
 /**
  * Wind along the screen's x axis (-1..1) pushes him downwind: he leans and his arms and head

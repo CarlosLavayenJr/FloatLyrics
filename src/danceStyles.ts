@@ -31,7 +31,7 @@ export type DanceProfile = {
 };
 
 export type HatName = "none" | "cap" | "backwards-cap" | "beanie" | "cowboy" | "bucket";
-export type Outfit = { hat: HatName; glasses: boolean };
+export type Outfit = { hat: HatName };
 export const hatKinds: Record<HatName, number> = { none: 0, cap: 1, "backwards-cap": 2, beanie: 3, cowboy: 4, bucket: 5 };
 
 type Style = {
@@ -72,7 +72,6 @@ export const genreStyles: Style[] = [
   {
     name: "Brazilian",
     scene: "beach",
-    outfit: { glasses: true },
     sections: { instrumental: "capoeira", chorus: "samba" },
     genres: /brazil|samba|bossa|mpb|sertanejo|forr[oó]|pagode|ax[eé]|baile funk|funk carioca/i,
     artists: /jorge ben|s[eé]rgio mendes|gilberto gil|caetano|jo[aã]o gilberto|jobim|anitta|seu jorge|marisa monte|elis regina|ludmilla|tim maia|os mutantes|bebel gilberto|ivete sangalo|pabllo vittar|alceu valen[cç]a|djavan|chico buarque/i,
@@ -98,7 +97,6 @@ export const genreStyles: Style[] = [
   },
   {
     name: "Indian and Bollywood",
-    outfit: { glasses: true },
     sections: { instrumental: "bhangra", chorus: "bhangra" },
     genres: /indian|bollywood|bhangra|punjabi|desi|tollywood/i,
     artists: /diljit|ap dhillon|sidhu moose|daler mehndi|panjabi mc|honey singh|badshah|guru randhawa|arijit singh|a\.?\s?r\.?\s?rahman|shreya ghoshal|karan aujla|shubh\b/i,
@@ -107,7 +105,7 @@ export const genreStyles: Style[] = [
   {
     name: "Afrobeats",
     scene: "beach",
-    outfit: { hat: "bucket", glasses: true },
+    outfit: { hat: "bucket" },
     sections: { instrumental: "azonto" },
     genres: /african|afro|amapiano|highlife|naija/i,
     artists: /wizkid|burna boy|davido|tems|rema|ayra starr|asake|fireboy|ckay|tyla|mr eazi|yemi alade|fela kuti|tiwa savage|omah lay|kizz daniel/i,
@@ -125,7 +123,6 @@ export const genreStyles: Style[] = [
   {
     name: "Rock and roll",
     scene: "stage",
-    outfit: { glasses: true },
     sections: { instrumental: "electric-guitar", chorus: "twist" },
     genres: /rock ?(&|and|n'?) ?roll|rockabilly|oldies|doo.?wop|surf/i,
     artists: /elvis presley|chuck berry|chubby checker|little richard|buddy holly|jerry lee lewis|bill haley|the beach boys|ritchie valens|eddie cochran|the everly brothers|bo diddley|fats domino/i,
@@ -193,7 +190,6 @@ export const genreStyles: Style[] = [
   {
     name: "Electronic",
     scene: "stage",
-    outfit: { glasses: true },
     sections: { intro: "dj-scratch", instrumental: "drop", outro: "dj-scratch" },
     genres: /electro|dance|house|techno|edm|trance|drum|dubstep|club|garage|hardstyle/i,
     moves: { shuffle: 5, "fist-pump": 4, "arm-wave": 3, "dj-scratch": 3, hype: 3, robot: 2, "running-man": 2, floss: 2 }
@@ -209,7 +205,6 @@ export const genreStyles: Style[] = [
   {
     name: "Salsa and tropical",
     scene: "beach",
-    outfit: { glasses: true },
     sections: { instrumental: "salsa" },
     genres: /salsa|mambo|merengue|tropical|son cubano|timba/i,
     artists: /celia cruz|marc anthony|h[eé]ctor lavoe|tito puente|gloria estefan|buena vista|willie col[oó]n|rub[eé]n blades|la sonora/i,
@@ -226,7 +221,6 @@ export const genreStyles: Style[] = [
   {
     name: "Latin",
     scene: "beach",
-    outfit: { glasses: true },
     sections: { instrumental: "salsa" },
     genres: /latin|reggaeton|cumbia|mexican|urbano|dembow/i,
     moves: { macarena: 3, bachata: 3, salsa: 2, sway: 3, clap: 2, "two-step": 2, hype: 1 }
@@ -234,7 +228,6 @@ export const genreStyles: Style[] = [
   {
     name: "R&B and funk",
     scene: "city",
-    outfit: { glasses: true },
     sections: { instrumental: "moonwalk" },
     genres: /r&b|rnb|soul|funk|motown|neo.?soul/i,
     moves: { "two-step": 4, moonwalk: 3, carlton: 3, disco: 2, sway: 2, vogue: 1, "arm-wave": 1 }
@@ -242,7 +235,6 @@ export const genreStyles: Style[] = [
   {
     name: "Disco",
     scene: "stage",
-    outfit: { glasses: true },
     sections: { instrumental: "vogue", chorus: "disco" },
     genres: /disco|boogie|nu.?disco/i,
     moves: { disco: 6, vogue: 3, "two-step": 2, "hand-heart": 1, moonwalk: 2 }
@@ -427,7 +419,7 @@ function describe(moves: Record<string, number>) {
 }
 
 export function getDanceProfile(track: TrackInfo | null): DanceProfile {
-  if (!track) return { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none", glasses: false }, scene: "none" };
+  if (!track) return { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none" }, scene: "none" };
 
   const style = genreStyles.find((candidate) =>
     track.genres.some((genre) => candidate.genres.test(genre)) ||
@@ -443,7 +435,7 @@ export function getDanceProfile(track: TrackInfo | null): DanceProfile {
   const weights = { ...style?.moves, ...egg?.moves };
   const travel = { ...style?.travel, ...egg?.travel };
   const sections = { ...style?.sections, ...egg?.sections };
-  const outfit: Outfit = { hat: "none", glasses: false, ...style?.outfit, ...egg?.outfit };
+  const outfit: Outfit = { hat: "none", ...style?.outfit, ...egg?.outfit };
   const label = egg
     ? `Easter egg: ${egg.name}`
     : style

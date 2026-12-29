@@ -46,7 +46,6 @@ export const moves: Move[] = [
     name: "head-bop",
     weight: 3,
     slowOk: true,
-    needsHeadphones: true,
     pose: ({ down, sway, phraseBeat }) => {
       const raiseTheRoof = phraseBeat >= 4;
       return {
@@ -785,7 +784,6 @@ export const moves: Move[] = [
     name: "dj-scratch",
     weight: 0,
     slowOk: false,
-    needsHeadphones: true,
     pose: ({ beat, phraseBeat, down }) => {
       const pump = Math.floor(phraseBeat) % 4 === 3;
       return {
@@ -1563,44 +1561,6 @@ export const moves: Move[] = [
     }
   },
   {
-    name: "jump-rope",
-    weight: 1,
-    slowOk: true,
-    pose: ({ beat, phraseBeat }) => {
-      // The rope slaps the floor on the beat; quick small bounces on the balls of the feet,
-      // hands at the hips turning it with little wrist circles. Double-unders mid-phrase.
-      const doubles = phraseBeat >= 4 && phraseBeat < 6;
-      const turns = doubles ? beat * 2 + 0.5 : beat + 0.5;
-      const angle = 2 * Math.PI * turns;
-      const hop = Math.max(0, Math.cos(2 * Math.PI * beat)) ** 1.5;
-      const land = Math.max(0, -Math.cos(2 * Math.PI * beat));
-      const wrist = (side: -1 | 1) => vec(side * 18, 54 + 2.5 * Math.cos(angle), 7 + 2.5 * Math.sin(angle));
-      const left = wrist(-1);
-      const right = wrist(1);
-      return {
-        ...restPose,
-        ropeShow: 1,
-        ropePhase: turns,
-        yaw: 0.4,
-        airY: hop * (doubles ? 13 : 6),
-        hipDrop: 2 + land * 4,
-        leftFootX: -5,
-        rightFootX: 5,
-        leftFootLift: hop * 2,
-        rightFootLift: hop * 2,
-        leftGripX: left.x,
-        leftGripY: left.y,
-        leftGripZ: left.z,
-        leftGrip: 1,
-        rightGripX: right.x,
-        rightGripY: right.y,
-        rightGripZ: right.z,
-        rightGrip: 1,
-        headNod: 0.15
-      };
-    }
-  },
-  {
     name: "guitar-solo",
     weight: 0,
     slowOk: true,
@@ -1822,7 +1782,7 @@ export const moves: Move[] = [
 
 export const danceMoveNames = moves.map((move) => move.name);
 
-export const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none", glasses: false }, scene: "none" };
+export const defaultProfile: DanceProfile = { key: "default", label: "", weights: {}, travel: {}, sections: {}, outfit: { hat: "none" }, scene: "none" };
 export const poolCache = new Map<string, Move[]>();
 
 // The genre style or easter egg decides how often each move comes up (danceStyles.ts).

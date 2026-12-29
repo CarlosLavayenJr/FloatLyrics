@@ -90,15 +90,8 @@ export type Pose = {
   hoopX: number;
   hoopY: number;
   hoopSwish: number;
-  /** A skipping rope; one full turn per unit of ropePhase. */
-  ropeShow: number;
-  ropePhase: number;
-  /** A small mouth: shown while singing or yawning, open 0..1. */
-  mouthShow: number;
-  mouthOpen: number;
   /** 0 none, 1 cap, 2 backwards cap, 3 beanie, 4 cowboy hat, 5 bucket hat. */
   hatKind: number;
-  glasses: number;
   /** Floating Zzz while he naps. */
   zzz: number;
   zzzPhase: number;
@@ -130,8 +123,6 @@ export type Move = {
   name: string;
   weight: number;
   slowOk: boolean;
-  /** Dancing with headphones on is forced for moves that hold the ear cups. */
-  needsHeadphones?: boolean;
   pose: (context: MoveContext) => Pose;
 };
 
@@ -143,7 +134,6 @@ export const onBoardFootLift = 7;
 export const cameraElevation = 0.2;
 export const travelStartBeat = 1.5;
 export const travelEndBeat = 6.5;
-export const headphonesOnChance = 0.7;
 
 export const restPose: Pose = {
   hipX: 0,
@@ -210,12 +200,7 @@ export const restPose: Pose = {
   hoopX: 0,
   hoopY: 0,
   hoopSwish: 0,
-  ropeShow: 0,
-  ropePhase: 0,
-  mouthShow: 0,
-  mouthOpen: 0,
   hatKind: 0,
-  glasses: 0,
   zzz: 0,
   zzzPhase: 0
 };

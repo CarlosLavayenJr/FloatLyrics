@@ -45,9 +45,9 @@ test("every action plays out and hands back control", () => {
   }
 });
 
-test("outfits and the face draw without breaking", () => {
+test("hats draw without breaking", () => {
   for (let hat = 0; hat <= 5; hat += 1) {
-    const pose = { ...getMovePose("bounce", 0.5), hatKind: hat, glasses: 1, mouthShow: 1, mouthOpen: 0.7, zzz: 1 };
+    const pose = { ...getMovePose("bounce", 0.5), hatKind: hat, zzz: 1 };
     assertFinite(getStickDrawing(pose, 1, 0).thin, `hat ${hat}`);
   }
 });

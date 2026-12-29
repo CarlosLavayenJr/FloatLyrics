@@ -43,6 +43,7 @@ import { formatTime, getActiveLyricIndex, getLyrics, type LyricLine } from "./li
 import { getLyricSyncTrackKey } from "./lib/lyricTiming";
 import { buildBeatGrid } from "./lib/beat";
 import { getSongSections } from "./lib/sections";
+import { isTalkingSegment } from "./lib/nonMusic";
 import Dancer, { hasMonoArt, type BuddyKind } from "./Dancer";
 import { getDanceProfile } from "./danceStyles";
 import BuddySettingsPanel from "./BuddySettingsPanel";
@@ -309,7 +310,7 @@ function App() {
     ? `${Math.round(beatGrid.songBpm)} BPM`
     : "";
   const hasPlaybackContext = isSpotifyConnected || Boolean(playback);
-  const canRetryLyrics = Boolean(playback) && !hasSyncedLyrics && !isLyricsLoading;
+  const canRetryLyrics = Boolean(playback) && !hasSyncedLyrics && !isLyricsLoading && !isTalkingSegment(playback);
   const currentLyricText =
     displayedLyrics[currentLine]?.text ?? (hasPlaybackContext ? lyricsStatus : mockLyrics[currentLine]);
   const trackLabel = playback ? `${playback.title} - ${playback.artist}` : "Waiting for Spotify";
@@ -361,7 +362,7 @@ function App() {
 
   useEffect(() => {
     setTrackInfo(null);
-    if (!playback || !window.floatLyrics?.getTrackInfo) return;
+    if (!playback || isTalkingSegment(playback) || !window.floatLyrics?.getTrackInfo) return;
 
     let isCancelled = false;
     void window.floatLyrics.getTrackInfo({
@@ -769,6 +770,13 @@ function App() {
       setLyricsStatus(
         isSpotifyConnected ? "No active Spotify playback" : "Open Spotify desktop or connect to Spotify"
       );
+      return;
+    }
+
+    if (isTalkingSegment(playback)) {
+      setLyrics([]);
+      setIsLyricsLoading(false);
+      setLyricsStatus(`${playback.artist || "Spotify"} is talking`);
       return;
     }
 

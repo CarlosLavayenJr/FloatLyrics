@@ -161,89 +161,12 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
   const thick = [cupStroke(leftCup), cupStroke(rightCup)];
   if (guitar) thin.push(...guitar.outlines.map((outline) => line(outline)));
 
-  // Activity props: rope through his hands, the ball, a hoop.
+  // Activity props: the ball and a hoop.
   const projectWorld = (point: Vec) => ({
     x: point.x - pose.shiftX,
     y: -point.y * Math.cos(cameraElevation) + point.z * Math.sin(cameraElevation)
   });
   const flat = (point: { x: number; y: number }) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
-  if (pose.ropeShow >= 0.5) {
-    // The rope's loop turns around his middle: over the head at the top, slapping the floor at
-    // the bottom. It bellies out round between the hands, with a little lag at the tips.
-    const turn = 2 * Math.PI * pose.ropePhase;
-    const radius = 66;
-    const middle = 63 + pose.airY * 0.3;
-    const far = vec(0, middle + radius * Math.cos(turn), radius * Math.sin(turn));
-    const rope = Array.from({ length: 15 }, (_, step) => {
-      const along = step / 14;
-      const reach = Math.sin(Math.PI * along) ** 0.4;
-      const between = mixVec(left.hand, right.hand, along);
-      const point = mixVec(between, vec(between.x, far.y, far.z), reach);
-      return vec(point.x, Math.max(0, point.y), point.z);
-    });
-    thin.push(line(rope));
-  }
-  // Face and outfit, in the head's own frame so they turn with it.
-  const onHead = (x: number, y: number, z: number) => plus(head, headTurn(vec(x, y, z)));
-  const facesCamera = (x: number, y: number, z: number) =>
-    rotateY(headTurn(vec(x, y, z)), pose.yaw).z > 2;
-  if (pose.mouthShow > 0.3 && facesCamera(0, -5.5, 9.6)) {
-    const mouth = project(onHead(0, -5.5, 9.6));
-    const open = 0.5 + 3.2 * clamp01(pose.mouthOpen);
-    thin.push(
-      `M${(mouth.x - 2.2).toFixed(1)} ${mouth.y.toFixed(1)} A2.2 ${(open / 2).toFixed(2)} 0 1 0 ${(mouth.x + 2.2).toFixed(1)} ${mouth.y.toFixed(1)} ` +
-      `A2.2 ${(open / 2).toFixed(2)} 0 1 0 ${(mouth.x - 2.2).toFixed(1)} ${mouth.y.toFixed(1)}`
-    );
-  }
-  if (pose.glasses >= 0.5) {
-    for (const side of [-1, 1]) {
-      if (!facesCamera(side * 4.2, 1.5, 10)) continue;
-      thick.push(line([onHead(side * 2.4, 1.5, 10.6), onHead(side * 6, 1.5, 9.2)]));
-    }
-    if (facesCamera(0, 1.5, 11)) thin.push(line([onHead(-2.4, 2, 10.8), onHead(2.4, 2, 10.8)]));
-  }
-  const hat = Math.round(pose.hatKind);
-  if (hat > 0) {
-    const ring = (y: number, radius: number, steps = 14) =>
-      Array.from({ length: steps + 1 }, (_, step) => {
-        const angle = (Math.PI * 2 * step) / steps;
-        return onHead(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-      });
-    const dome = (height: number, radius = 11.6, base = 3) =>
-      Array.from({ length: 11 }, (_, step) => {
-        const angle = (Math.PI * step) / 10;
-        return onHead(Math.cos(angle) * radius, base + Math.sin(angle) * height, 0);
-      });
-    if (hat === 1 || hat === 2) {
-      const forward = hat === 1 ? 1 : -1;
-      thin.push(line(dome(9.5)));
-      thick.push(line([onHead(-7, 3.5, forward * 7), onHead(0, 3, forward * 17), onHead(7, 3.5, forward * 7)]));
-    } else if (hat === 3) {
-      thin.push(line(dome(11)), line([onHead(-11.6, 3, 0), onHead(11.6, 3, 0)]));
-      const pom = project(onHead(0, 15.5, 0));
-      thin.push(`M${(pom.x + 2.6).toFixed(1)} ${pom.y.toFixed(1)} a2.6 2.6 0 1 0 -5.2 0 a2.6 2.6 0 1 0 5.2 0`);
-    } else if (hat === 4) {
-      thin.push(line(ring(6, 19)));
-      thin.push(line([onHead(-8, 6, 0), onHead(-7.5, 16, 0), onHead(0, 13.5, 0), onHead(7.5, 16, 0), onHead(8, 6, 0)]));
-    } else if (hat === 5) {
-      thin.push(line(ring(4.5, 15)));
-      thin.push(line([onHead(-9.5, 5, 0), onHead(-8, 13, 0), onHead(8, 13, 0), onHead(9.5, 5, 0)]));
-    }
-  }
-  if (pose.zzz > 0.05) {
-    // Little z's floating up from his head while he sleeps.
-    const from = project(plus(head, vec(6, 8, 0)));
-    for (let letter = 0; letter < 3; letter += 1) {
-      const rise = ((pose.zzzPhase * 0.5 + letter / 3) % 1);
-      const size = (2.5 + rise * 4) * pose.zzz;
-      const x = from.x + 6 + rise * 14 + Math.sin((pose.zzzPhase + letter) * 2) * 2;
-      const y = from.y - rise * 30;
-      thin.push(
-        `M${(x - size).toFixed(1)} ${(y - size).toFixed(1)} L${(x + size).toFixed(1)} ${(y - size).toFixed(1)} ` +
-        `L${(x - size).toFixed(1)} ${(y + size).toFixed(1)} L${(x + size).toFixed(1)} ${(y + size).toFixed(1)}`
-      );
-    }
-  }
   if (pose.ballShow >= 0.5) {
     thin.push(drawBall(
       ballIsLoose ? projectWorld(vec(pose.ballX, pose.ballY, pose.ballZ)) : project(ballInBody),

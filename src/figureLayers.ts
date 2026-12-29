@@ -188,9 +188,7 @@ export function getRestingPose(pausedSeconds: number, timeSeconds: number): Pose
       rightArm: lerp(pose.rightArm, 2.9, yawn),
       leftSwing: lerp(pose.leftSwing, -0.2, yawn),
       rightSwing: lerp(pose.rightSwing, -0.2, yawn),
-      headNod: lerp(pose.headNod, -0.5, yawn),
-      mouthShow: 1,
-      mouthOpen: yawn
+      headNod: lerp(pose.headNod, -0.5, yawn)
     };
   }
 
@@ -251,12 +249,12 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
     case "wake": {
       // Startled awake: up from the floor in one hop.
       const pop = Math.sin(Math.PI * clamp01(u * 1.4));
-      act = { ...restPose, airY: pop * 16, leftArm: 2.4 * pop, rightArm: 2.4 * pop, headNod: -0.3 * pop, mouthShow: 1, mouthOpen: pop };
+      act = { ...restPose, airY: pop * 16, leftArm: 2.4 * pop, rightArm: 2.4 * pop, headNod: -0.3 * pop};
       break;
     }
     case "new-song": {
       const hop = Math.max(0, Math.sin(Math.PI * clamp01((seconds - 0.2) / 0.6)));
-      act = { ...act, headYaw: 0.6 * Math.sin(seconds * 9) * (1 - u), airY: hop * 14, rightArm: 2.5 + 0.3 * hop, rightElbow: 0.6 * (1 - hop), mouthShow: 1, mouthOpen: 0.6 * hop };
+      act = { ...act, headYaw: 0.6 * Math.sin(seconds * 9) * (1 - u), airY: hop * 14, rightArm: 2.5 + 0.3 * hop, rightElbow: 0.6 * (1 - hop)};
       break;
     }
     case "shrug": {
@@ -281,7 +279,7 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
     }
     case "high-five": {
       const reach = Math.sin(Math.PI * clamp01(u * 1.2));
-      act = { ...act, rightGripX: 8, rightGripY: 118, rightGripZ: 30, rightGrip: reach, airY: base.airY + reach * 6, mouthShow: 1, mouthOpen: 0.5 * reach };
+      act = { ...act, rightGripX: 8, rightGripY: 118, rightGripZ: 30, rightGrip: reach, airY: base.airY + reach * 6};
       break;
     }
     case "kickflip": {
@@ -295,7 +293,7 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
       act = { ...act, airY: base.airY + hop * 26, hipDrop: seconds < 0.15 ? 10 : 0, leftArm: 2.7 * hop, rightArm: 2.7 * hop, leftFootLift: hop * 10, rightFootLift: hop * 10 };
       break;
     }
-    case "wave": act = { ...act, rightArm: 2.5, rightElbow: 0.35 + 0.45 * Math.sin(seconds * 12), headTilt: 0.15, mouthShow: 1, mouthOpen: 0.3 }; break;
+    case "wave": act = { ...act, rightArm: 2.5, rightElbow: 0.35 + 0.45 * Math.sin(seconds * 12), headTilt: 0.15}; break;
     case "flail": {
       // Being dragged around: arms and legs going everywhere.
       const kick = Math.sin(seconds * 14);
@@ -310,9 +308,7 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
         rightFootLift: 10 - 6 * kick,
         leftFootZ: 6 * kick,
         rightFootZ: -6 * kick,
-        headTilt: 0.3 * Math.sin(seconds * 7),
-        mouthShow: 1,
-        mouthOpen: 0.8
+        headTilt: 0.3 * Math.sin(seconds * 7)
       };
       break;
     }
@@ -324,9 +320,7 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
         rightArm: lerp(base.rightArm, 2.9, stretch),
         leftElbow: 0.2,
         rightElbow: 0.2,
-        headNod: -0.5 * stretch,
-        mouthShow: 1,
-        mouthOpen: stretch
+        headNod: -0.5 * stretch
       };
       break;
     }

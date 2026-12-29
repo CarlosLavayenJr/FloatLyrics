@@ -17,10 +17,9 @@ type BuddySettingsPanelProps = {
 const toggles: Array<{ key: keyof BuddySettings; label: string; hint: string }> = [
   { key: "activities", label: "Activities", hint: "Skating, sports, and other things between dances" },
   { key: "gestures", label: "Act out lyrics", hint: "Pointing, waving, phone to the ear when the words say so" },
-  { key: "mouth", label: "Sing along", hint: "A little mouth that moves while a line is sung" },
   { key: "lyricWeather", label: "Lyric weather", hint: "Rain, snow, hearts... from the words being sung" },
   { key: "passersBy", label: "Passers-by", hint: "People and animals walking past" },
-  { key: "outfits", label: "Outfits", hint: "Hats and sunglasses to suit the song" },
+  { key: "outfits", label: "Outfits", hint: "Hats to suit the song" },
   { key: "scenery", label: "Scenery and crowd", hint: "Stage, skatepark, beach, or city, and a crowd for big moments" },
   { key: "timeOfDay", label: "Time of day", hint: "Night sky at night, sunrise in the morning" }
 ];

@@ -16,6 +16,7 @@ import {
 } from "./figureLayers";
 import { startListening, type Listening } from "./lib/capture";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
+import { isTalkingSegment } from "./lib/nonMusic";
 import { getSectionAt, type SectionKind, type SongSection } from "./lib/sections";
 import type { SpotifyPlayback } from "./lib/spotify";
 import type { Effect } from "./lyricWeather";
@@ -25,7 +26,6 @@ import {
   blendPoses,
   describePhrase,
   getDancePose,
-  getPhraseHeadphones,
   getPropReveal,
   getStickDrawing,
   getTravelFraction,
@@ -62,7 +62,7 @@ const travelEveryPhrases = 4;
 const headphonesChangeMs = 1100;
 const gestureCooldownMs = 3500;
 const svgNamespace = "http://www.w3.org/2000/svg";
-const activityMoves = ["skate", "shadow-boxing", "basketball", "football", "keepy-uppy", "jump-rope"];
+const activityMoves = ["skate", "shadow-boxing", "basketball", "football", "keepy-uppy"];
 const clickActions: ActionName[] = ["high-five", "kickflip", "jump"];
 
 type StickFigure = {
@@ -140,7 +140,7 @@ export default function Dancer({
   const ambienceBackStrokes = useRef<SVGPathElement | null>(null);
   const boilNoise = useRef<SVGFETurbulenceElement | null>(null);
   const listening = useRef<Listening | null>(null);
-  const outside = useRef<{ effects: Effect[]; snowy: boolean; sunny: boolean } | null>(null);
+  const outside = useRef<{ effects: Effect[]; snowy: boolean } | null>(null);
   const onBattery = useRef(false);
   const callbacks = useRef({ onStats, onListenStatus, onWeatherStatus });
   callbacks.current = { onStats, onListenStatus, onWeatherStatus };
@@ -204,11 +204,7 @@ export default function Dancer({
         return;
       }
       const mapped = weatherEffects(weather.code, weather.isDay);
-      outside.current = {
-        effects: mapped.effects,
-        snowy: mapped.effects.includes("snow"),
-        sunny: mapped.effects.includes("sun")
-      };
+      outside.current = { effects: mapped.effects, snowy: mapped.effects.includes("snow") };
       callbacks.current.onWeatherStatus(`${mapped.label} in ${weather.city}`);
     }
     const debounce = window.setTimeout(() => void refresh(), 800);
@@ -279,6 +275,8 @@ export default function Dancer({
     // Life between and around songs.
     let pausedSince = performance.now();
     let wasDancing = false;
+    let wasPaused = true;
+    let isTalking = false;
     let lastSeed = "";
     let bowedFor = "";
     let lastPhrase = Number.NaN;
@@ -534,21 +532,31 @@ export default function Dancer({
         if (forcedMove && forcedMove.phrase < phrase) forcedMove = null;
       }
 
-      // Headphones come on and off between moves, and always come off when the music stops.
-      const phraseHeadphones = getPhraseHeadphones(seed, beat, bpm, isTravelPhrase, danceProfile);
-      const worn = headphones * phraseHeadphones.worn;
-      const reach = Math.max(reachForCups, phraseHeadphones.reach * headphones);
+      // Headphones on while music plays (and while the DJ talks), off when paused.
+      const worn = headphones;
+      const reach = reachForCups;
 
       // The dance, or resting between songs.
       const pausedSeconds = (now - pausedSince) / 1000;
-      let target = isIdle
+      const breath = Math.sin(now / 625);
+      let target = isTalking
+        ? {
+            // Hand on the headphones, head tilted, nodding along to the DJ.
+            ...restPose,
+            rightHandOnCup: 1,
+            headTilt: 0.18,
+            headYaw: -0.25,
+            headNod: 0.15 + 0.08 * Math.sin(now / 450),
+            hipDrop: 1 + breath * 0.8
+          }
+        : isIdle
         ? getRestingPose(pausedSeconds, now / 1000)
         : blendPoses(restPose, getDancePose(seed, beat, bpm, false, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
 
       // Acting out the lyrics: mood always, gestures when the arms are free.
       if (current.gestures && !isIdle) {
         target = applyMood(target, mood);
-        const armsBusy = travel || target.guitarShow > 0.5 || target.boardShow > 0.5 || target.ballShow > 0.5 || target.ropeShow > 0.5 || target.leftGrip > 0.5;
+        const armsBusy = travel || target.guitarShow > 0.5 || target.boardShow > 0.5 || target.ballShow > 0.5 || target.leftGrip > 0.5;
         if (gesture && !armsBusy) {
           const acted = getGesturePose(gesture.name, (now - gesture.start) / 1000, target);
           if (acted) target = acted;
@@ -570,22 +578,9 @@ export default function Dancer({
       if (current.outfits) {
         const outfit = danceProfile.outfit;
         let hat = hatKinds[outfit.hat] ?? 0;
-        let glasses = outfit.glasses;
         if (outside.current?.snowy) hat = hatKinds.beanie;
-        if (outside.current?.sunny) glasses = true;
         if (current.hat !== "auto") hat = hatKinds[current.hat];
         target.hatKind = hat;
-        target.glasses = glasses ? 1 : 0;
-      }
-
-      // Singing along: the mouth moves through the first part of each line.
-      if (current.mouth && !isIdle && target.mouthShow < 0.5 && live.current.lyricLine) {
-        const singFor = Math.min(4000, live.current.lyricLine.durationMs * 0.85);
-        const into = now - lineStartedAt;
-        if (into >= 0 && into < singFor) {
-          target.mouthShow = 1;
-          target.mouthOpen = 0.35 + 0.35 * Math.sin(into * 0.016) + 0.2 * Math.sin(into * 0.027);
-        }
       }
 
       if (beam > 0) target.airY += beam * 18;
@@ -658,7 +653,10 @@ export default function Dancer({
 
       const { grid: songGrid, playback: currentPlayback, settings: current, lyricLine: line } = live.current;
       const progressMs = getProgressMs(deltaMs);
-      const isDancing = Boolean(currentPlayback?.is_playing) && progressMs !== null;
+      // Spotify's DJ talking between songs: he listens along instead of dancing or reacting.
+      isTalking = Boolean(currentPlayback?.is_playing) && isTalkingSegment(currentPlayback);
+      const isDancing = Boolean(currentPlayback?.is_playing) && progressMs !== null && !isTalking;
+      const isPaused = !currentPlayback?.is_playing;
       const sectionNowForEnergy = progressMs === null || live.current.sections.length === 0
         ? undefined
         : getSectionAt(live.current.sections, progressMs);
@@ -680,7 +678,7 @@ export default function Dancer({
       energy += (targetEnergy - energy) * Math.min(1, deltaMs / 400);
 
       // Headphones go on when the music starts and back around the neck when it stops.
-      const headphonesTarget = isDancing ? 1 : 0;
+      const headphonesTarget = isDancing || isTalking ? 1 : 0;
       const headphonesStep = deltaMs / (reducedMotion ? headphonesChangeMs / 4 : headphonesChangeMs);
       const isMovingHeadphones = headphones !== headphonesTarget;
       headphones = headphonesTarget > headphones
@@ -710,8 +708,10 @@ export default function Dancer({
       }
 
       // Around songs: waking up, new songs, the end of a song.
-      if (isDancing && !wasDancing && (now - pausedSince) / 1000 > 7) startAction("wake", now);
-      if (!isDancing && wasDancing) pausedSince = now;
+      if (isDancing && !wasDancing && wasPaused && (now - pausedSince) / 1000 > 7) startAction("wake", now);
+      if (isPaused && !wasPaused) pausedSince = now;
+      if (!isDancing && !isPaused) pausedSince = now;
+      wasPaused = isPaused;
       if (isDancing && seed !== lastSeed) {
         if (lastSeed && lastSeed !== "idle" && !action) startAction(currentGrid.bpm < 90 ? "shrug" : "new-song", now);
         lastSeed = seed;

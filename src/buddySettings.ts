@@ -10,9 +10,7 @@ export type BuddySettings = {
   lyricWeather: boolean;
   /** Acting out words in the lyrics (pointing, waving, phone to ear...). */
   gestures: boolean;
-  /** A little mouth that moves while a line is sung. */
-  mouth: boolean;
-  /** Hats and sunglasses to suit the song. */
+  /** Hats to suit the song. */
   outfits: boolean;
   /** Night sky at night, sunrise in the morning. */
   timeOfDay: boolean;
@@ -36,7 +34,6 @@ export const defaultBuddySettings: BuddySettings = {
   passersBy: true,
   lyricWeather: true,
   gestures: true,
-  mouth: true,
   outfits: true,
   timeOfDay: true,
   scenery: true,

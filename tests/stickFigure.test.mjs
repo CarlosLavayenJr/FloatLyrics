@@ -175,7 +175,7 @@ test("guitars are drawn with the hands on them", () => {
 });
 
 test("activities draw their props and face the open side", () => {
-  for (const name of ["shadow-boxing", "basketball", "football", "keepy-uppy", "jump-rope", "breakdance", "criminal-lean"]) {
+  for (const name of ["shadow-boxing", "basketball", "football", "keepy-uppy", "breakdance", "criminal-lean"]) {
     for (const room of [1, -1]) {
       for (let beat = 0; beat < 8; beat += 0.1) {
         assertFinitePath(getStickDrawing(getMovePose(name, beat, "p", room), 1, 0).thin, `${name} @ ${beat} room ${room}`);

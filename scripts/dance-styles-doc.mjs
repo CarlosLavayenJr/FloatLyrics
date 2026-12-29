@@ -27,7 +27,7 @@ const travel = (weights = {}) =>
 const sections = (map = {}) =>
   Object.entries(map).map(([part, move]) => `${part} → ${move}`).join(", ") || "—";
 const outfit = (value) =>
-  value ? [value.hat && value.hat !== "none" ? value.hat : "", value.glasses ? "sunglasses" : ""].filter(Boolean).join(" + ") || "—" : "—";
+  value?.hat && value.hat !== "none" ? value.hat : "—";
 const pattern = (regex) => (regex ? `\`${regex.source.replace(/\|/g, "\\|")}\`` : "—");
 
 const lines = [
