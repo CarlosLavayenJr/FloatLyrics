@@ -299,6 +299,7 @@ export default function Dancer({
     let fall: { lift: number; speed: number } | null = null;
     let lastWaveAt = 0;
     let lastYawnAt = performance.now();
+    let drumsHeavySince: number | null = null;
     let figureBox = { x: 0, top: 0, width: 0, height: 0 };
 
     function startAction(name: ActionName, now = performance.now()) {
@@ -725,6 +726,24 @@ export default function Dancer({
         bowedFor = seed;
         startAction("bow", now);
       }
+      // Heavy drums heard while nobody is singing: whip out the kit for the next phrase.
+      if (heard && isDancing && kind === "stick") {
+        const heavy = heard.drums() > 0.6;
+        drumsHeavySince = heavy ? drumsHeavySince ?? now : null;
+        const lineInfo = live.current.lyricLine;
+        const singing = lineInfo !== null && now - lineStartedAt < Math.min(4000, lineInfo.durationMs * 0.85);
+        const profile = live.current.profile;
+        const kitSuitsStyle =
+          Object.values(profile.sections).flat().includes("drum-solo") ||
+          !/^(Electronic|Hip-hop|K-pop|Latin|Reggae|Afrobeats)/.test(profile.label);
+        if (drumsHeavySince !== null && now - drumsHeavySince > 1500 && !singing && kitSuitsStyle) {
+          const phrase = Math.floor(beat / phraseBeats);
+          const intoPhrase = beat - phrase * phraseBeats;
+          const start = intoPhrase < 1 ? phrase : phrase + 1;
+          if (!forcedMove || forcedMove.phrase < start) forcedMove = { name: "drum-solo", phrase: start };
+        }
+      }
+
       // Late-night sessions: the odd yawn mid-dance.
       const hour = new Date().getHours();
       if (isDancing && current.timeOfDay && hour < 5 && !action && now - lastYawnAt > 90000 && Math.random() < 0.002) {

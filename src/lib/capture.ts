@@ -30,6 +30,8 @@ export type Listening = {
   energy: () => number;
   /** Times (performance.now) of recent kick/bass hits. */
   onsets: () => number[];
+  /** How drum-heavy the last couple of seconds were, 0..1: lots of sharp kick and snare hits. */
+  drums: () => number;
   /** Tempo heard in the hits, or null while unsure. */
   tempo: () => number | null;
   stop: () => void;
@@ -53,6 +55,13 @@ export async function startListening(): Promise<Listening> {
   source.connect(analyser);
   const bins = new Uint8Array(analyser.frequencyBinCount);
   const bassBins = Math.max(2, Math.round((160 / (context.sampleRate / 2)) * bins.length));
+  // The snare's crack lives roughly between 1.5 and 5 kHz.
+  const snareFrom = Math.round((1500 / (context.sampleRate / 2)) * bins.length);
+  const snareTo = Math.round((5000 / (context.sampleRate / 2)) * bins.length);
+  let previousSnare = 0;
+  const snareFlux: number[] = [];
+  const snareHits: number[] = [];
+  let sharpness = 0;
 
   let level = 0;
   let loudest = 1;
@@ -66,9 +75,11 @@ export async function startListening(): Promise<Listening> {
     analyser.getByteFrequencyData(bins);
     let total = 0;
     let bass = 0;
+    let snare = 0;
     for (let index = 0; index < bins.length; index += 1) {
       total += bins[index];
       if (index < bassBins) bass += bins[index];
+      if (index >= snareFrom && index < snareTo) snare += bins[index];
     }
     const loudness = total / bins.length;
     loudest = Math.max(loudness, loudest * 0.9995);
@@ -85,12 +96,36 @@ export async function startListening(): Promise<Listening> {
       hits.push(now);
       if (hits.length > 40) hits.shift();
     }
+
+    // Snare cracks: sudden jumps in the upper mids, well above their recent average.
+    const snareRise = Math.max(0, snare - previousSnare);
+    previousSnare = snare;
+    snareFlux.push(snareRise);
+    if (snareFlux.length > 90) snareFlux.shift();
+    const snareMean = snareFlux.reduce((sum, value) => sum + value, 0) / snareFlux.length;
+    const snareSpread = Math.sqrt(snareFlux.reduce((sum, value) => sum + (value - snareMean) ** 2, 0) / snareFlux.length);
+    if (snareRise > snareMean + snareSpread * 1.8 && snareRise > 40 && now - (snareHits[snareHits.length - 1] ?? 0) > 90) {
+      snareHits.push(now);
+      if (snareHits.length > 60) snareHits.shift();
+    }
+    // How spiky the sound is: drums are all attack, pads and vocals are smooth.
+    const spike = (rise + snareRise) / Math.max(1, (bass + snare) * 0.15);
+    sharpness += (Math.min(1, spike) - sharpness) * 0.05;
   }
   timer = window.setInterval(sample, 11);
 
   return {
     energy: () => Math.min(1, Math.max(0, level)),
     onsets: () => hits.slice(),
+    drums: () => {
+      const now = performance.now();
+      const window = 2000;
+      const kicks = hits.filter((hit) => now - hit < window).length;
+      const cracks = snareHits.filter((hit) => now - hit < window).length;
+      // Busy (lots of hits a second) and spiky (sharp attacks) reads as heavy drums.
+      const busy = Math.min(1, (kicks + cracks) / 14);
+      return Math.min(1, busy * (0.6 + 0.8 * sharpness));
+    },
     tempo: () => {
       // Most common gap between hits (folded into 70-150 BPM), if enough of them agree.
       const recent = hits.filter((hit) => performance.now() - hit < 8000);
