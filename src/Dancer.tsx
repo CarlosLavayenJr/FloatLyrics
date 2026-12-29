@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { getBeatPosition, type BeatGrid } from "./lib/beat";
 import type { SpotifyPlayback } from "./lib/spotify";
+import { blendPoses, getDancePose, getStickDrawing, restPose, smoothStep } from "./stickFigure";
 
 export type BuddyKind = "off" | "mono" | "stick" | "crew";
 
@@ -22,6 +23,10 @@ const travelBeats = 2;
 const idleBpm = 42;
 const boilFrameMs = 120;
 const crewOffsets = [0, 0.04, -0.03, 0.06, -0.05, 0.02];
+const headphonesChangeMs = 1100;
+const svgNamespace = "http://www.w3.org/2000/svg";
+
+type StickFigure = { group: SVGGElement; thin: SVGPathElement; thick: SVGPathElement };
 
 type DancerProps = {
   kind: BuddyKind;
@@ -31,268 +36,6 @@ type DancerProps = {
   syncAdjustmentMs: number;
   controlsRef: RefObject<HTMLElement | null>;
 };
-
-type Pose = {
-  hipX: number;
-  hipDrop: number;
-  lean: number;
-  headTilt: number;
-  leftArm: number;
-  leftElbow: number;
-  rightArm: number;
-  rightElbow: number;
-  leftFootX: number;
-  leftFootLift: number;
-  rightFootX: number;
-  rightFootLift: number;
-};
-
-type Move = {
-  name: string;
-  slowOk: boolean;
-  pose: (beat: number, down: number, sway: number) => Pose;
-};
-
-const restPose: Pose = {
-  hipX: 0,
-  hipDrop: 0,
-  lean: 0,
-  headTilt: 0,
-  leftArm: 0.25,
-  leftElbow: 0.3,
-  rightArm: 0.25,
-  rightElbow: 0.3,
-  leftFootX: -13,
-  leftFootLift: 0,
-  rightFootX: 13,
-  rightFootLift: 0
-};
-
-function snap(value: number, sharpness = 4) {
-  return Math.tanh(value * sharpness) / Math.tanh(sharpness);
-}
-
-// Arm angles: 0 hangs straight down, PI/2 points out sideways, PI points straight up.
-const moves: Move[] = [
-  {
-    name: "bounce",
-    slowOk: true,
-    pose: (_beat, down, sway) => ({
-      ...restPose,
-      hipDrop: down * 7,
-      hipX: sway * 2,
-      headTilt: down * 0.12,
-      leftArm: 0.35 + 0.3 * Math.max(0, sway),
-      leftElbow: 1.9,
-      rightArm: 0.35 + 0.3 * Math.max(0, -sway),
-      rightElbow: 1.9
-    })
-  },
-  {
-    name: "disco",
-    slowOk: false,
-    pose: (_beat, down, sway) => {
-      const point = snap(sway);
-      return {
-        ...restPose,
-        hipX: point * 6,
-        hipDrop: down * 4,
-        lean: point * 0.1,
-        headTilt: point * 0.18,
-        leftArm: 0.7,
-        leftElbow: -2.1,
-        rightArm: 1.05 + point * 1.55,
-        rightElbow: 0,
-        leftFootX: -11,
-        rightFootX: 15
-      };
-    }
-  },
-  {
-    name: "clap",
-    slowOk: true,
-    pose: (_beat, down, sway) => ({
-      ...restPose,
-      hipX: sway * 7,
-      hipDrop: down * 5,
-      lean: sway * 0.06,
-      headTilt: sway * 0.1,
-      leftArm: 0.95 - down * 0.35,
-      leftElbow: 1.25 + down * 0.55,
-      rightArm: 0.95 - down * 0.35,
-      rightElbow: 1.25 + down * 0.55,
-      leftFootX: -13 + sway * 6,
-      leftFootLift: Math.max(0, -sway) * 5,
-      rightFootX: 13 + sway * 6,
-      rightFootLift: Math.max(0, sway) * 5
-    })
-  },
-  {
-    name: "sway",
-    slowOk: true,
-    pose: (beat, down) => {
-      const slowSway = Math.cos((Math.PI * beat) / 2);
-      return {
-        ...restPose,
-        hipX: slowSway * 8,
-        hipDrop: down * 3,
-        lean: -slowSway * 0.14,
-        headTilt: -slowSway * 0.2,
-        leftArm: 2.75 + slowSway * 0.2,
-        leftElbow: 0.15,
-        rightArm: 2.75 - slowSway * 0.2,
-        rightElbow: 0.15
-      };
-    }
-  },
-  {
-    name: "robot",
-    slowOk: false,
-    pose: (beat, down) => {
-      const frames: Array<[number, number, number, number]> = [
-        [1.57, 1.57, 0.2, 0],
-        [0.2, 0, 1.57, 1.57],
-        [1.57, -1.57, 1.57, -1.57],
-        [1.57, 1.57, 1.57, 1.57]
-      ];
-      const frame = frames[((Math.floor(beat) % 4) + 4) % 4];
-      return {
-        ...restPose,
-        hipDrop: down * 3,
-        headTilt: (Math.floor(beat) % 2 === 0 ? 1 : -1) * 0.22,
-        leftArm: frame[0],
-        leftElbow: frame[1],
-        rightArm: frame[2],
-        rightElbow: frame[3]
-      };
-    }
-  },
-  {
-    name: "running-man",
-    slowOk: false,
-    pose: (beat, down) => {
-      const stride = Math.sin(Math.PI * beat);
-      return {
-        ...restPose,
-        hipDrop: down * 6,
-        lean: 0.06,
-        headTilt: down * 0.1,
-        leftArm: 0.55 + stride * 0.45,
-        leftElbow: 1.5,
-        rightArm: 0.55 - stride * 0.45,
-        rightElbow: 1.5,
-        leftFootX: -9 - stride * 6,
-        leftFootLift: Math.max(0, stride) * 13,
-        rightFootX: 9 - stride * 6,
-        rightFootLift: Math.max(0, -stride) * 13
-      };
-    }
-  }
-];
-
-function hashString(value: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-function pickMove(seed: string, phrase: number, bpm: number) {
-  const pool = bpm < 95 ? moves.filter((move) => move.slowOk) : moves;
-  return pool[hashString(`${seed}:${phrase}`) % pool.length];
-}
-
-function blendPoses(from: Pose, to: Pose, amount: number): Pose {
-  const blended = { ...to };
-  for (const key of Object.keys(to) as Array<keyof Pose>) {
-    blended[key] = from[key] + (to[key] - from[key]) * amount;
-  }
-  return blended;
-}
-
-function scalePose(pose: Pose, energy: number): Pose {
-  return blendPoses(restPose, pose, energy);
-}
-
-function smoothStep(value: number) {
-  const clamped = Math.min(1, Math.max(0, value));
-  return clamped * clamped * (3 - 2 * clamped);
-}
-
-function getDancePose(seed: string, beat: number, bpm: number) {
-  const down = 0.5 + 0.5 * Math.cos(2 * Math.PI * beat);
-  const sway = Math.cos(Math.PI * beat);
-  const phrase = Math.floor(beat / 8);
-  const current = pickMove(seed, phrase, bpm).pose(beat, down, sway);
-  const intoPhrase = beat - phrase * 8;
-  if (intoPhrase >= 0.75) return current;
-
-  const previous = pickMove(seed, phrase - 1, bpm).pose(beat, down, sway);
-  return blendPoses(previous, current, smoothStep(intoPhrase / 0.75));
-}
-
-type Point = { x: number; y: number };
-
-function armPoint(origin: Point, angle: number, length: number, side: -1 | 1): Point {
-  return {
-    x: origin.x + side * Math.sin(angle) * length,
-    y: origin.y + Math.cos(angle) * length
-  };
-}
-
-function solveKnee(hip: Point, foot: Point, side: -1 | 1): Point {
-  const segment = 26;
-  const dx = foot.x - hip.x;
-  const dy = foot.y - hip.y;
-  const distance = Math.min(Math.hypot(dx, dy), segment * 2 - 0.5);
-  const reach = Math.sqrt(Math.max(0, segment * segment - (distance / 2) ** 2));
-  const length = Math.hypot(dx, dy) || 1;
-  const midX = hip.x + (dx / length) * (distance / 2);
-  const midY = hip.y + (dy / length) * (distance / 2);
-  let normalX = -dy / length;
-  let normalY = dx / length;
-  if (Math.sign(normalX) !== side) {
-    normalX = -normalX;
-    normalY = -normalY;
-  }
-  return { x: midX + normalX * reach, y: midY + normalY * reach };
-}
-
-function format(point: Point) {
-  return `${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
-}
-
-// Stick figure in local units: feet on y = 0, head near y = -118.
-function getStickPath(pose: Pose) {
-  const hip = { x: pose.hipX, y: -50 + pose.hipDrop };
-  const neck = { x: hip.x + Math.sin(pose.lean) * 38, y: hip.y - Math.cos(pose.lean) * 38 };
-  const headAngle = pose.lean * 1.5 + pose.headTilt;
-  const head = { x: neck.x + Math.sin(headAngle) * 16, y: neck.y - Math.cos(headAngle) * 16 };
-  const shoulder = { x: neck.x, y: neck.y + 3 };
-
-  const leftElbow = armPoint(shoulder, pose.leftArm, 21, -1);
-  const leftHand = armPoint(leftElbow, pose.leftArm + pose.leftElbow, 19, -1);
-  const rightElbow = armPoint(shoulder, pose.rightArm, 21, 1);
-  const rightHand = armPoint(rightElbow, pose.rightArm + pose.rightElbow, 19, 1);
-
-  const leftHip = { x: hip.x - 3, y: hip.y };
-  const rightHip = { x: hip.x + 3, y: hip.y };
-  const leftFoot = { x: pose.leftFootX, y: -pose.leftFootLift };
-  const rightFoot = { x: pose.rightFootX, y: -pose.rightFootLift };
-  const leftKnee = solveKnee(leftHip, leftFoot, -1);
-  const rightKnee = solveKnee(rightHip, rightFoot, 1);
-  const radius = 11;
-
-  return [
-    `M${format({ x: leftFoot.x - 5, y: leftFoot.y })} L${format(leftFoot)} L${format(leftKnee)} L${format(leftHip)}`,
-    `L${format(rightHip)} L${format(rightKnee)} L${format(rightFoot)} L${format({ x: rightFoot.x + 5, y: rightFoot.y })}`,
-    `M${format(hip)} L${format(neck)}`,
-    `M${format(leftHand)} L${format(leftElbow)} L${format(shoulder)} L${format(rightElbow)} L${format(rightHand)}`,
-    `M${(head.x + radius).toFixed(1)} ${head.y.toFixed(1)} a${radius} ${radius} 0 1 0 ${-radius * 2} 0 a${radius} ${radius} 0 1 0 ${radius * 2} 0`
-  ].join(" ");
-}
 
 function prefersReducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -309,6 +52,7 @@ export default function Dancer({
   const stage = useRef<HTMLDivElement | null>(null);
   const monoRig = useRef<HTMLDivElement | null>(null);
   const monoArm = useRef<HTMLDivElement | null>(null);
+  const monoHeadphones = useRef<SVGSVGElement | null>(null);
   const stickSvg = useRef<SVGSVGElement | null>(null);
   const boilNoise = useRef<SVGFETurbulenceElement | null>(null);
   const live = useRef({ grid, playback, playbackUpdatedAt, syncAdjustmentMs });
@@ -323,7 +67,7 @@ export default function Dancer({
     let width = 0;
     let height = 0;
     let floorY = 0;
-    let figures: SVGPathElement[] = [];
+    let figures: StickFigure[] = [];
     let animationFrame = 0;
     let lastFrameAt = performance.now();
     let lastBoilAt = 0;
@@ -332,6 +76,8 @@ export default function Dancer({
     let smoothedProgress = -1;
     let energy = 0;
     let frameCount = 0;
+    let headphones = 0;
+    let reachForCups = 0;
 
     function measure() {
       width = measuredStage.clientWidth;
@@ -359,9 +105,13 @@ export default function Dancer({
 
       svg.replaceChildren();
       figures = Array.from({ length: count }, () => {
-        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        svg.appendChild(path);
-        return path;
+        const group = document.createElementNS(svgNamespace, "g");
+        const thin = document.createElementNS(svgNamespace, "path");
+        const thick = document.createElementNS(svgNamespace, "path");
+        thick.classList.add("stick-thick");
+        group.append(thin, thick);
+        svg.appendChild(group);
+        return { group, thin, thick };
       });
     }
 
@@ -434,13 +184,44 @@ export default function Dancer({
         `translate(${placement.x - figureWidth / 2}px, ${floorY - figureHeight - lift}px) ` +
         `rotate(${tilt}deg) scale(${facing * squashX}, ${squashY})`;
 
+      const gear = monoHeadphones.current;
+      if (gear) {
+        gear.style.opacity = String(Math.min(1, headphones * 4));
+        gear.style.transform = `translateY(${((1 - smoothStep(headphones)) * 15).toFixed(2)}%)`;
+      }
+
       const raised = Math.floor(beat / 16) % 2 === 1;
       arm.style.transform = raised
         ? `translate(0, -5%) rotate(${-14 + Math.sin(Math.PI * beat) * 12 * energy}deg) scale(1.05, -1.3)`
         : `rotate(${-up * 34 * energy}deg)`;
     }
 
-    function renderStick(beat: number, bpm: number, seed: string) {
+    function drawFigure(
+      figure: StickFigure,
+      seed: string,
+      beat: number,
+      bpm: number,
+      isIdle: boolean,
+      x: number,
+      scale: number,
+      facing: number,
+      opacity: number
+    ) {
+      const pose = blendPoses(restPose, getDancePose(seed, beat, bpm, isIdle), energy);
+      const drawing = getStickDrawing(pose, headphones, reachForCups);
+      const spin = Math.cos(2 * Math.PI * pose.spin);
+      const turn = Math.abs(spin) < 0.06 ? 0.06 * Math.sign(spin || 1) : spin;
+      figure.thin.setAttribute("d", drawing.thin);
+      figure.thick.setAttribute("d", drawing.thick);
+      figure.group.setAttribute(
+        "transform",
+        `translate(${(x + pose.shiftX * scale * facing).toFixed(1)} ${floorY.toFixed(1)}) ` +
+          `scale(${(scale * facing * turn).toFixed(3)} ${scale.toFixed(3)})`
+      );
+      figure.group.style.opacity = String(opacity);
+    }
+
+    function renderStick(beat: number, bpm: number, seed: string, isIdle: boolean) {
       if (figures.length === 0) return;
 
       if (kind === "stick") {
@@ -448,14 +229,7 @@ export default function Dancer({
         const figureHeight = Math.max(40, (floorY - 24) * (isSide ? 0.88 : 0.92));
         const scale = figureHeight / stickUnitHeight;
         const placement = getSoloPlacement(beat, 60 * scale);
-        const pose = scalePose(getDancePose(seed, beat, bpm), energy);
-        const figure = figures[0];
-        figure.setAttribute("d", getStickPath(pose));
-        figure.setAttribute(
-          "transform",
-          `translate(${placement.x.toFixed(1)} ${floorY.toFixed(1)}) scale(${(scale * placement.facing).toFixed(3)} ${scale.toFixed(3)})`
-        );
-        figure.style.opacity = String(placement.opacity);
+        drawFigure(figures[0], seed, beat, bpm, isIdle, placement.x, scale, placement.facing, placement.opacity);
         return;
       }
 
@@ -464,14 +238,9 @@ export default function Dancer({
       const spacing = (width - 40) / count;
       figures.forEach((figure, index) => {
         const offset = crewOffsets[index % crewOffsets.length];
-        const pose = scalePose(getDancePose(`${seed}:${index}`, beat + offset, bpm), energy);
         const facing = index % 2 === 0 ? 1 : -1;
-        figure.setAttribute("d", getStickPath(pose));
-        figure.setAttribute(
-          "transform",
-          `translate(${(20 + spacing * (index + 0.5)).toFixed(1)} ${floorY.toFixed(1)}) scale(${(scale * facing).toFixed(3)} ${scale.toFixed(3)})`
-        );
-        figure.style.opacity = "0.28";
+        const x = 20 + spacing * (index + 0.5);
+        drawFigure(figure, `${seed}:${index}`, beat + offset, bpm, isIdle, x, scale, facing, 0.28);
       });
     }
 
@@ -487,6 +256,15 @@ export default function Dancer({
       const isDancing = Boolean(currentPlayback?.is_playing) && progressMs !== null;
       const targetEnergy = (isDancing ? 1 : 0.22) * (reducedMotion ? 0.3 : 1);
       energy += (targetEnergy - energy) * Math.min(1, deltaMs / 400);
+
+      // Headphones go on when the music starts and back around the neck when it stops.
+      const headphonesTarget = isDancing ? 1 : 0;
+      const headphonesStep = deltaMs / (reducedMotion ? headphonesChangeMs / 4 : headphonesChangeMs);
+      const isMovingHeadphones = headphones !== headphonesTarget;
+      headphones = headphonesTarget > headphones
+        ? Math.min(1, headphones + headphonesStep)
+        : Math.max(0, headphones - headphonesStep);
+      reachForCups = isMovingHeadphones ? Math.min(1, Math.min(headphones, 1 - headphones) * 5) : 0;
 
       let beat: number;
       if (isDancing && progressMs !== null) {
@@ -507,7 +285,7 @@ export default function Dancer({
       const sway = Math.cos(Math.PI * beat);
       const seed = currentPlayback ? `${currentPlayback.title}|${currentPlayback.artist}` : "idle";
       if (kind === "mono") renderMono(beat, down, sway);
-      else renderStick(beat, currentGrid.bpm, seed);
+      else renderStick(beat, currentGrid.bpm, seed, !isDancing);
     }
 
     const resizeObserver = new ResizeObserver(measure);
@@ -540,6 +318,11 @@ export default function Dancer({
             ref={monoArm}
             style={{ "--mono-art": `url("${monoArmUrl}")` } as CSSProperties}
           />
+          <svg className="mono-headphones" ref={monoHeadphones} viewBox="0 0 1115 1297" focusable="false">
+            <path className="mono-headphones-band" d="M324 150 Q492 -250 676 140" />
+            <rect className="mono-headphones-cup" x="292" y="118" width="62" height="114" rx="28" />
+            <rect className="mono-headphones-cup" x="648" y="108" width="62" height="114" rx="28" />
+          </svg>
         </div>
       ) : (
         <svg className="stick-stage" ref={stickSvg} />
