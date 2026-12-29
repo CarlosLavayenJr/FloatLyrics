@@ -214,15 +214,3 @@ test("pushing: the push foot stays planted while the board rolls past it", () =>
     assert.ok(Math.abs(facingForward.yaw + facingForward.boardYaw) < 1e-9);
   }
 });
-
-test("banana slip: he goes down flat, sees stars, and gets back up", () => {
-  for (const room of [1, -1]) {
-    for (let beat = 0; beat < 8; beat += 0.05) {
-      assertFinitePath(getStickDrawing(getMovePose("banana-slip", beat, "p", room), 1, 0).thin, `slip @ ${beat}`);
-    }
-  }
-  const down = getMovePose("banana-slip", 3.6);
-  assert.ok(down.tilt < -1.3, "flat on his back");
-  assert.ok(down.dizzy > 0.9, "seeing stars");
-  assert.equal(getMovePose("banana-slip", 7.9).tilt, 0);
-});

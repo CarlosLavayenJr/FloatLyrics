@@ -62,8 +62,8 @@ const travelEveryPhrases = 4;
 const headphonesChangeMs = 1100;
 const gestureCooldownMs = 3500;
 const svgNamespace = "http://www.w3.org/2000/svg";
-const activityMoves = ["skate", "shadow-boxing", "basketball", "football", "keepy-uppy", "jump-rope", "banana-slip"];
-const clickActions: ActionName[] = ["high-five", "kickflip", "cartwheel", "jump"];
+const activityMoves = ["skate", "shadow-boxing", "basketball", "football", "keepy-uppy", "jump-rope"];
+const clickActions: ActionName[] = ["high-five", "kickflip", "jump"];
 
 type StickFigure = {
   props: SVGPathElement;
@@ -868,9 +868,8 @@ export default function Dancer({
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       const key = event.key.toLowerCase();
       const now = performance.now();
-      const keyActions: Record<string, ActionName> = { k: "kickflip", c: "cartwheel", j: "jump", w: "wave", h: "high-five" };
+      const keyActions: Record<string, ActionName> = { k: "kickflip", j: "jump", w: "wave", h: "high-five" };
       if (keyActions[key]) startAction(keyActions[key], now);
-      else if (key === "b") forcedMove = { name: "banana-slip", phrase: lastPhrase + 1 };
       else if (key === "d") boostUntil = now + 8000;
       else return;
       stats.addPoke();

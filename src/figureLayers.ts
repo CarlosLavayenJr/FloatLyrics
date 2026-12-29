@@ -223,7 +223,7 @@ export function getRestingPose(pausedSeconds: number, timeSeconds: number): Pose
 // One-off actions: reactions and things you ask for.
 
 export type ActionName =
-  | "wake" | "new-song" | "shrug" | "bow" | "high-five" | "kickflip" | "cartwheel" | "jump" | "wave" | "flail" | "land" | "yawn";
+  | "wake" | "new-song" | "shrug" | "bow" | "high-five" | "kickflip" | "jump" | "wave" | "flail" | "land" | "yawn";
 
 export const actionSeconds: Record<ActionName, number> = {
   wake: 1.3,
@@ -232,7 +232,6 @@ export const actionSeconds: Record<ActionName, number> = {
   bow: 2.6,
   "high-five": 1.4,
   kickflip: 1.9,
-  cartwheel: 1.5,
   jump: 1.1,
   wave: 1.6,
   flail: 1e9,
@@ -289,21 +288,6 @@ export function getActionPose(name: ActionName, seconds: number, base: Pose, roo
       // A board appears under him for one trick.
       const trick = getTrickPose("kickflip", Math.min(1.5, seconds * 0.95));
       act = trick ? { ...trick, boardShow: seconds < length - 0.25 ? 1 : 0 } : act;
-      break;
-    }
-    case "cartwheel": {
-      const turn = smoothStep(clamp01((seconds - 0.15) / 1.15));
-      act = {
-        ...restPose,
-        bodyRoll: (turn < 1 ? -2 * Math.PI * turn : 0) * room,
-        leftArm: 2.75,
-        rightArm: 2.75,
-        leftElbow: 0,
-        rightElbow: 0,
-        leftFootX: -26,
-        rightFootX: 26,
-        shiftX: base.shiftX + 30 * turn * room
-      };
       break;
     }
     case "jump": {

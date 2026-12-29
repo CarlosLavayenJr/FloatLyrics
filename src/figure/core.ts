@@ -52,7 +52,7 @@ export type Pose = {
   rightGrip: number;
   /** 1 while the board is grinding a rail (sparks). */
   grind: number;
-  /** Whole-body roll in the frontal plane around the middle of the body (cartwheels). */
+  /** Whole-body roll in the frontal plane around the middle of the body (headspins). */
   bodyRoll: number;
   /** Whole-body forward tip from the ankles (the Smooth Criminal lean). */
   tilt: number;
@@ -93,9 +93,6 @@ export type Pose = {
   /** A skipping rope; one full turn per unit of ropePhase. */
   ropeShow: number;
   ropePhase: number;
-  /** Cartoon stars circling his head after a fall. */
-  dizzy: number;
-  dizzySpin: number;
   /** A small mouth: shown while singing or yawning, open 0..1. */
   mouthShow: number;
   mouthOpen: number;
@@ -215,8 +212,6 @@ export const restPose: Pose = {
   hoopSwish: 0,
   ropeShow: 0,
   ropePhase: 0,
-  dizzy: 0,
-  dizzySpin: 0,
   mouthShow: 0,
   mouthOpen: 0,
   hatKind: 0,

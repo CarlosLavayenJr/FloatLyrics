@@ -244,20 +244,6 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
       );
     }
   }
-  if (pose.dizzy > 0.05) {
-    // Cartoon stars orbiting above his head.
-    const orbit = project(plus(head, vec(0, radius + 4, 0)));
-    for (let star = 0; star < 3; star += 1) {
-      const angle = pose.dizzySpin + (Math.PI * 2 * star) / 3;
-      const cx = orbit.x + Math.cos(angle) * 15;
-      const cy = orbit.y + Math.sin(angle) * 4;
-      const size = 3 * pose.dizzy;
-      thin.push(
-        `M${(cx - size).toFixed(1)} ${cy.toFixed(1)} L${(cx + size).toFixed(1)} ${cy.toFixed(1)} ` +
-        `M${cx.toFixed(1)} ${(cy - size).toFixed(1)} L${cx.toFixed(1)} ${(cy + size).toFixed(1)}`
-      );
-    }
-  }
   if (pose.ballShow >= 0.5) {
     thin.push(drawBall(
       ballIsLoose ? projectWorld(vec(pose.ballX, pose.ballY, pose.ballZ)) : project(ballInBody),
@@ -319,15 +305,6 @@ export function getStickDrawing(pose: Pose, headphones: number, reachForCups: nu
 // Balls in screen space around their projected centre.
 export function drawBall(center: { x: number; y: number }, kind: number, spin: number) {
   const at = (x: number, y: number) => `${(center.x + x).toFixed(1)} ${(center.y + y).toFixed(1)}`;
-  if (kind === 4) {
-    // Banana peel lying open on the floor: three floppy lobes and a stalk.
-    const cos = Math.cos(spin);
-    const sin = Math.sin(spin) * 0.35;
-    const point = (u: number, v: number) => at(u * cos - v * sin, u * sin * 0.6 + v);
-    return `M${point(0, -1)} Q${point(-5, -2)} ${point(-8, 0.8)} M${point(0, -1)} Q${point(5, -2)} ${point(8, 0.6)} ` +
-      `M${point(0, -1)} Q${point(1, 0)} ${point(3, 2)} M${point(0, -1)} L${point(-1, -3.5)} ` +
-      `M${point(-8, 0.8)} Q${point(-3, 1.5)} ${point(0, 0.5)} Q${point(4, 1.5)} ${point(8, 0.6)}`;
-  }
   if (kind === 2) {
     // Football: a pointed oval along its flight, with laces.
     const cos = Math.cos(-spin);

@@ -412,20 +412,19 @@ export const moves: Move[] = [
           rightElbow: 1.2
         };
       }
-      // Aú: a cartwheel through a star shape, landing back in the ginga.
-      const turn = smoothStep((phraseBeat - 6) / 1.4);
-      const star: Pose = {
-        ...restPose,
-        bodyRoll: turn < 1 ? -2 * Math.PI * turn : 0,
-        leftArm: 2.75,
-        leftElbow: 0,
-        rightArm: 2.75,
-        rightElbow: 0,
-        leftFootX: -26,
-        rightFootX: 26
+      // Esquiva: drop low and lean away from an imaginary kick, guard up, then back into the ginga.
+      const dodge = Math.sin(Math.PI * Math.min(1, Math.max(0, (phraseBeat - 6) / 1.6)));
+      const flow = ginga(phraseBeat);
+      return {
+        ...flow,
+        hipDrop: flow.hipDrop + 14 * dodge,
+        lean: -0.35 * dodge,
+        pitch: flow.pitch + 0.2 * dodge,
+        leftArm: lerp(flow.leftArm, 2.2, dodge),
+        leftElbow: lerp(flow.leftElbow, 1.6, dodge),
+        rightArm: lerp(flow.rightArm, 0.5, dodge),
+        rightElbow: lerp(flow.rightElbow, 0.4, dodge)
       };
-      const intoStar = smoothStep((phraseBeat - 6) / 0.25) * (1 - smoothStep((phraseBeat - 7.4) / 0.4));
-      return blendPoses(ginga(phraseBeat), star, intoStar);
     }
   },
   {
@@ -1561,99 +1560,6 @@ export const moves: Move[] = [
         leftOnBall: caught ? 1 : 0,
         rightOnBall: caught ? 1 : 0
       };
-    }
-  },
-  {
-    name: "banana-slip",
-    weight: 1,
-    slowOk: true,
-    pose: ({ beat, phraseBeat: t, down, room }) => {
-      // A peel lies on the floor. He strolls over, steps on it, feet fly out, lands flat on his
-      // back seeing stars, gets up rubbing his head, glares at it, and walks back.
-      const peelAt = 26;
-      const walkOut = smoothStep((t - 1.2) / 1.4);
-      const yaw = (Math.PI / 2) * smoothStep((t - 0.9) / 0.4) * (1 - smoothStep((t - 7.0) / 0.5));
-      const stepping = t > 1.2 && t < 2.6 ? Math.sin(Math.PI * 2 * beat) : 0;
-      const base: Pose = {
-        ...restPose,
-        ballShow: t < 7.4 ? 1 : 0,
-        ballKind: 4,
-        ballFrame: 1,
-        ballX: peelAt,
-        ballY: 0.5,
-        ballZ: 4,
-        yaw,
-        shiftX: (peelAt - 4) * walkOut,
-        hipDrop: down * 2,
-        leftFootZ: stepping * 7,
-        rightFootZ: -stepping * 7,
-        leftFootLift: Math.max(0, stepping) * 5,
-        rightFootLift: Math.max(0, -stepping) * 5,
-        leftSwing: -stepping * 0.4,
-        rightSwing: stepping * 0.4,
-        headNod: 0.15
-      };
-      let pose = base;
-      if (t >= 2.6 && t < 3.1) {
-        // Whoops: feet shoot forward, arms fly up, over he goes.
-        const slip = smoothStep((t - 2.6) / 0.5);
-        pose = {
-          ...base,
-          tilt: -1.45 * slip,
-          airY: Math.sin(Math.PI * slip) * 8,
-          leftFootZ: 22 * slip,
-          rightFootZ: 18 * slip,
-          leftFootLift: 22 * Math.sin(Math.PI * slip),
-          rightFootLift: 16 * Math.sin(Math.PI * slip),
-          leftArm: 2.6 * slip,
-          rightArm: 2.4 * slip,
-          leftSwing: -0.8 * slip,
-          rightSwing: -0.5 * slip,
-          headNod: -0.5 * slip,
-          ballX: peelAt - 30 * slip,
-          ballSpin: slip * 6
-        };
-      } else if (t >= 3.1 && t < 5.4) {
-        // Flat on his back, seeing stars, then up via a crouch with a hand on his head.
-        const getUp = smoothStep((t - 4.2) / 1.1);
-        const rub = smoothStep((t - 4.4) / 0.3);
-        pose = {
-          ...base,
-          tilt: -1.45 * (1 - getUp),
-          hipDrop: 22 * Math.sin(Math.PI * getUp),
-          leftFootZ: 10 * (1 - getUp),
-          rightFootZ: 6 * (1 - getUp),
-          leftFootLift: 6 * (1 - getUp),
-          rightFootLift: 10 * (1 - getUp),
-          leftArm: lerp(1.2, 0.3, getUp),
-          rightArm: rub > 0 ? 2.4 : 1.4,
-          rightElbow: rub > 0 ? 1.9 : 0.2,
-          headNod: lerp(0.2, 0.4, getUp),
-          headTilt: Math.sin(t * 7) * 0.15 * (1 - getUp),
-          dizzy: 1 - smoothStep((t - 4.9) / 0.5),
-          dizzySpin: t * 4,
-          ballX: peelAt - 30
-        };
-      } else if (t >= 5.4) {
-        // Glare at the peel and shake a fist, then walk back.
-        const glare = smoothStep((t - 5.4) / 0.3) * (1 - smoothStep((t - 6.4) / 0.3));
-        const back = smoothStep((t - 6.3) / 1.2);
-        const walking = t > 6.3 && t < 7.5 ? Math.sin(Math.PI * 2 * beat) : 0;
-        pose = {
-          ...base,
-          shiftX: (peelAt - 4) * (1 - back),
-          headYaw: -1.0 * glare,
-          headNod: 0.4 * glare,
-          rightArm: lerp(0.25, 2.1, glare),
-          rightElbow: lerp(0.3, 1.2 + 0.4 * Math.sin(t * 20), glare),
-          leftFootZ: walking * 7,
-          rightFootZ: -walking * 7,
-          leftFootLift: Math.max(0, walking) * 5,
-          rightFootLift: Math.max(0, -walking) * 5,
-          ballX: peelAt - 30
-        };
-      }
-      return room === 1 ? pose : mirrorPose(pose);
     }
   },
   {
