@@ -498,7 +498,8 @@ export default function Dancer({
       const figureHeight = Math.max(40, (floorY - 24) * (isSide ? 0.88 : 0.92));
       const scale = figureHeight / stickUnitHeight;
       const sideX = (at: -1 | 1) => (at === -1 ? 20 + 36 * scale : width - 36 - 36 * scale);
-      const canTravel = isSide && !reducedMotion && !isIdle && !drag && !fall && sideX(1) - sideX(-1) > 40 * scale;
+      // Easter eggs come first: a signature song keeps him on the spot doing its dance.
+      const canTravel = isSide && !reducedMotion && !isIdle && !drag && !fall && !danceProfile.signature && sideX(1) - sideX(-1) > 40 * scale;
       // A solo, drop, or other section move keeps him on the spot for that phrase.
       const sectionHoldsHim = sectionTakesOver(danceProfile, section);
       const phrase = Math.floor(beat / phraseBeats);
@@ -560,7 +561,7 @@ export default function Dancer({
         : scaleMotion(getDancePose(seed, beat, bpm, false, travel, danceProfile, room, section, forced), Math.min(1.2, energy * danceEnergy));
 
       // Acting out the lyrics: mood always, gestures when the arms are free.
-      if (current.gestures && !isIdle) {
+      if (current.gestures && !isIdle && !danceProfile.signature) {
         target = applyMood(target, mood);
         const armsBusy = travel || target.guitarShow > 0.5 || target.boardShow > 0.5 || target.ballShow > 0.5 || target.drumsShow > 0.5 || target.leftGrip > 0.5;
         if (gesture && !armsBusy) {
@@ -739,9 +740,9 @@ export default function Dancer({
         const lineInfo = live.current.lyricLine;
         const singing = lineInfo !== null && now - lineStartedAt < Math.min(4000, lineInfo.durationMs * 0.85);
         const profile = live.current.profile;
-        const kitSuitsStyle =
+        const kitSuitsStyle = !profile.signature && (
           Object.values(profile.sections).flat().includes("drum-solo") ||
-          !/^(Electronic|Hip-hop|K-pop|Latin|Reggae|Afrobeats)/.test(profile.label);
+          !/^(Electronic|Hip-hop|K-pop|Latin|Reggae|Afrobeats)/.test(profile.label));
         if (drumsHeavySince !== null && now - drumsHeavySince > 1500 && !singing && kitSuitsStyle) {
           const phrase = Math.floor(beat / phraseBeats);
           const intoPhrase = beat - phrase * phraseBeats;

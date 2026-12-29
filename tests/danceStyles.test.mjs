@@ -60,3 +60,16 @@ test("rock breaks alternate guitar and drum solos; drum songs get the kit", () =
   const moby = getDanceProfile({ title: "Moby Dick", artist: "Led Zeppelin", genres: ["Rock"] });
   assert.equal(moby.sections.instrumental, "drum-solo");
 });
+
+test("easter eggs come first", async () => {
+  const { describePhrase } = await import("../.test-build/stickFigure.js");
+  const thriller = getDanceProfile({ title: "Thriller", artist: "Michael Jackson", genres: ["Rock"] });
+  assert.equal(thriller.signature, "thriller");
+  assert.deepEqual(thriller.sections, {}, "the style's solos don't apply to a signature song");
+  const names = Array.from({ length: 8 }, (_, phrase) => describePhrase("Thriller|Michael Jackson", phrase * 8 + 1, 118, thriller));
+  assert.equal(names.filter((name) => name === "thriller").length, 6, names.join(", "));
+  assert.equal(describePhrase("Thriller|Michael Jackson", 9, 118, thriller, "instrumental"), "thriller");
+  // Eggs with their own sections still use them.
+  const stairway = getDanceProfile({ title: "Stairway to Heaven", artist: "Led Zeppelin", genres: ["Rock"] });
+  assert.equal(stairway.sections.intro, "acoustic-guitar");
+});

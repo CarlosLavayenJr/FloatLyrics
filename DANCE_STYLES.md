@@ -51,7 +51,7 @@ easter egg's signature or the style's favourite moves.
 | Y.M.C.A. | `y\.?\s?m\.?\s?c\.?\s?a` | — | ymca | — | — | — |
 | Macarena | `macarena` | — | macarena | — | — | — |
 | Gangnam Style | `gangnam\|^gentleman$` | — | gangnam | — | — | — |
-| Thriller | `^thriller` | — | zombie | moonwalk ×4 | — | — |
+| Thriller | `^thriller` | — | thriller | moonwalk ×4 | — | — |
 | Smooth Criminal | `smooth criminal` | — | criminal-lean | moonwalk ×5 | — | — |
 | Billie Jean | `billie jean\|beat it\|bad\b.*michael` | — | moonwalk | — | — | — |
 | Rickroll | `never gonna give you up` | — | rickroll | — | — | — |

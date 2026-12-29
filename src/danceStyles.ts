@@ -320,7 +320,7 @@ export const easterEggs: EasterEgg[] = [
   { name: "Y.M.C.A.", title: /y\.?\s?m\.?\s?c\.?\s?a/i, signature: "ymca" },
   { name: "Macarena", title: /macarena/i, signature: "macarena" },
   { name: "Gangnam Style", title: /gangnam|^gentleman$/i, signature: "gangnam" },
-  { name: "Thriller", title: /^thriller/i, signature: "zombie", moves: { moonwalk: 4 } },
+  { name: "Thriller", title: /^thriller/i, signature: "thriller", moves: { moonwalk: 4 } },
   { name: "Smooth Criminal", title: /smooth criminal/i, signature: "criminal-lean", moves: { moonwalk: 5 } },
   { name: "Billie Jean", title: /billie jean|beat it|bad\b.*michael/i, signature: "moonwalk" },
   { name: "Rickroll", title: /never gonna give you up/i, signature: "rickroll" },
@@ -443,7 +443,9 @@ export function getDanceProfile(track: TrackInfo | null): DanceProfile {
 
   const weights = { ...style?.moves, ...egg?.moves };
   const travel = { ...style?.travel, ...egg?.travel };
-  const sections = { ...style?.sections, ...egg?.sections };
+  // A signature song plays by its own rules: the style's section moves only apply when the egg
+  // doesn't have a signature dance of its own.
+  const sections = egg?.signature ? { ...egg.sections } : { ...style?.sections, ...egg?.sections };
   const outfit: Outfit = { hat: "none", ...style?.outfit, ...egg?.outfit };
   const label = egg
     ? `Easter egg: ${egg.name}`

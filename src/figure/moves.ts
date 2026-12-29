@@ -477,12 +477,79 @@ export const moves: Move[] = [
     }
   },
   {
-    name: "zombie",
+    name: "thriller",
     weight: 0,
     slowOk: true,
-    pose: ({ beat, down }) => {
+    pose: ({ beat, phraseBeat: t, down }) => {
       const lurch = Math.sin(Math.PI * beat);
       const jerk = (Math.floor(beat) % 2 === 0 ? 1 : -1) * 0.35;
+      // Clawed hands: elbows bent, forearms up, held out in front.
+      const claws = (pose: Pose, height: number): Pose => ({
+        ...pose,
+        leftArm: 0.9 + height,
+        rightArm: 0.9 + height,
+        leftElbow: 1.9,
+        rightElbow: 1.9,
+        leftSwing: 0.55,
+        rightSwing: 0.55,
+        leftForeSwing: 0.3,
+        rightForeSwing: 0.3
+      });
+      if (t < 2) {
+        // Zombie shuffle: step, drag, sideways, head lolling, claws up.
+        const step = Math.sin(Math.PI * beat);
+        return claws({
+          ...restPose,
+          yaw: 0.35,
+          shiftX: Math.sin((Math.PI * t) / 2) * 10,
+          hipDrop: 6 + down * 2,
+          pitch: 0.15,
+          lean: step * 0.1,
+          headTilt: 0.4 + 0.1 * step,
+          headNod: 0.3,
+          leftFootX: -12 + Math.max(0, step) * 5,
+          rightFootX: 12 + Math.max(0, step) * 5,
+          leftFootLift: Math.max(0, step) * 3,
+          rightFootLift: 0
+        }, 0.3);
+      }
+      if (t < 4) {
+        // Shoulder shrugs, claws at the chest, the head snapping side to side on the beat.
+        const shrug = Math.max(0, Math.cos(2 * Math.PI * beat));
+        return claws({
+          ...restPose,
+          hipDrop: 4 + down * 4,
+          pitch: 0.1,
+          headTilt: snap(Math.cos(Math.PI * beat), 5) * 0.45,
+          headNod: 0.2 - 0.25 * shrug,
+          leftFootX: -14,
+          rightFootX: 14
+        }, 0.1 + 0.35 * shrug);
+      }
+      if (t < 6) {
+        // The claw swipe: both hands up to one side, then raked across, alternating.
+        const within = (t - 4) % 1;
+        const side = Math.floor(t - 4) % 2 === 0 ? 1 : -1;
+        const rake = smoothStep(within / 0.45);
+        const high = 2.4 - 1.5 * rake;
+        const pose: Pose = {
+          ...restPose,
+          hipDrop: 8 + 6 * rake,
+          pitch: 0.12 + 0.12 * rake,
+          lean: side * (0.22 - 0.4 * rake),
+          headTilt: side * 0.25,
+          leftArm: side > 0 ? 3.2 - 1.6 * rake : high,
+          rightArm: side > 0 ? high : 3.2 - 1.6 * rake,
+          leftElbow: 0.9,
+          rightElbow: 0.9,
+          leftSwing: 0.4,
+          rightSwing: 0.4,
+          leftFootX: -15,
+          rightFootX: 15
+        };
+        return pose;
+      }
+      // The lurch: arms straight out, shuffling, head jerking on the beat.
       return {
         ...restPose,
         yaw: 0.55,
@@ -1889,7 +1956,8 @@ export function getMovePool(profile: DanceProfile, slow: boolean) {
 }
 
 export function pickMove(seed: string, phrase: number, bpm: number, profile: DanceProfile = defaultProfile) {
-  if (profile.signature && phrase % 2 === 0) {
+  // An easter egg's signature dance takes three phrases out of four.
+  if (profile.signature && ((phrase % 4) + 4) % 4 !== 3) {
     const signature = moves.find((move) => move.name === profile.signature);
     if (signature) return signature;
   }
